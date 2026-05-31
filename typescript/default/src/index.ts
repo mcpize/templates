@@ -72,55 +72,66 @@ function logError(method: string, error: unknown, latencyMs: number): void {
 // MCP Server Setup
 // ============================================================================
 
-const server = new McpServer({
-  name: "my-mcp-server",
-  version: "1.0.0",
-});
+// Build a FRESH MCP server per request.
+//
+// In stateless streamable-HTTP mode the MCP SDK allows a Server to be connected
+// to exactly ONE transport. Reusing a single module-scope instance throws
+// "Already connected to a transport" on the second connection — and Cloud Run
+// opens several (startup probe + real requests). So always create a new server
+// (and a new transport) inside the request handler below.
+function createMcpServer(): McpServer {
+  const server = new McpServer({
+    name: "my-mcp-server",
+    version: "1.0.0",
+  });
 
-// Register a simple "hello" tool
-server.registerTool(
-  "hello",
-  {
-    title: "Hello Tool",
-    description: "Returns a greeting message",
-    inputSchema: {
-      name: z.string().describe("Name to greet"),
+  // Register a simple "hello" tool
+  server.registerTool(
+    "hello",
+    {
+      title: "Hello Tool",
+      description: "Returns a greeting message",
+      inputSchema: {
+        name: z.string().describe("Name to greet"),
+      },
+      outputSchema: {
+        message: z.string(),
+      },
     },
-    outputSchema: {
-      message: z.string(),
-    },
-  },
-  async ({ name }) => {
-    const output = hello(name);
-    return {
-      content: [{ type: "text", text: JSON.stringify(output) }],
-      structuredContent: output,
-    };
-  }
-);
+    async ({ name }) => {
+      const output = hello(name);
+      return {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        structuredContent: output,
+      };
+    }
+  );
 
-// Register an "echo" tool for testing
-server.registerTool(
-  "echo",
-  {
-    title: "Echo Tool",
-    description: "Echoes back the input text",
-    inputSchema: {
-      text: z.string().describe("Text to echo"),
+  // Register an "echo" tool for testing
+  server.registerTool(
+    "echo",
+    {
+      title: "Echo Tool",
+      description: "Echoes back the input text",
+      inputSchema: {
+        text: z.string().describe("Text to echo"),
+      },
+      outputSchema: {
+        echo: z.string(),
+        timestamp: z.string(),
+      },
     },
-    outputSchema: {
-      echo: z.string(),
-      timestamp: z.string(),
-    },
-  },
-  async ({ text }) => {
-    const output = echo(text);
-    return {
-      content: [{ type: "text", text: JSON.stringify(output) }],
-      structuredContent: output,
-    };
-  }
-);
+    async ({ text }) => {
+      const output = echo(text);
+      return {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        structuredContent: output,
+      };
+    }
+  );
+
+  return server;
+}
 
 // ============================================================================
 // Express App Setup
@@ -202,6 +213,9 @@ app.post("/mcp", async (req: Request, res: Response) => {
     transport.close();
   });
 
+  // Fresh server instance per request (see createMcpServer above) — required for
+  // stateless streamable-HTTP so a second connection never reuses a transport.
+  const server = createMcpServer();
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);
 });

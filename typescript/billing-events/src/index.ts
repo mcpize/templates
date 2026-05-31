@@ -73,94 +73,105 @@ function logError(method: string, error: unknown, latencyMs: number): void {
 // MCP Server Setup
 // ============================================================================
 
-const server = new McpServer({
-  name: "my-mcp-server",
-  version: "1.0.0",
-});
-
 // Create billing instance for MCPize event billing
 // Configure events in MCPize dashboard: Monetize > Events
 const billing = createBilling();
 
-// Register a simple "hello" tool
-server.registerTool(
-  "hello",
-  {
-    title: "Hello Tool",
-    description: "Returns a greeting message",
-    inputSchema: {
-      name: z.string().describe("Name to greet"),
-    },
-    outputSchema: {
-      message: z.string(),
-    },
-  },
-  async ({ name }) => {
-    const output = hello(name);
-    return {
-      content: [{ type: "text", text: JSON.stringify(output) }],
-      structuredContent: output,
-    };
-  }
-);
+// Build a FRESH MCP server per request.
+//
+// In stateless streamable-HTTP mode the MCP SDK allows a Server to be connected
+// to exactly ONE transport. Reusing a single module-scope instance throws
+// "Already connected to a transport" on the second connection — and Cloud Run
+// opens several (startup probe + real requests). So always create a new server
+// (and a new transport) inside the request handler below.
+function createMcpServer(): McpServer {
+  const server = new McpServer({
+    name: "my-mcp-server",
+    version: "1.0.0",
+  });
 
-// Register an "echo" tool for testing
-server.registerTool(
-  "echo",
-  {
-    title: "Echo Tool",
-    description: "Echoes back the input text",
-    inputSchema: {
-      text: z.string().describe("Text to echo"),
+  // Register a simple "hello" tool
+  server.registerTool(
+    "hello",
+    {
+      title: "Hello Tool",
+      description: "Returns a greeting message",
+      inputSchema: {
+        name: z.string().describe("Name to greet"),
+      },
+      outputSchema: {
+        message: z.string(),
+      },
     },
-    outputSchema: {
-      echo: z.string(),
-      timestamp: z.string(),
-    },
-  },
-  async ({ text }) => {
-    const output = echo(text);
-    return {
-      content: [{ type: "text", text: JSON.stringify(output) }],
-      structuredContent: output,
-    };
-  }
-);
-
-// Example: Tool with event billing
-// To use this, create an event "premium-analysis" in MCPize dashboard
-server.registerTool(
-  "analyze",
-  {
-    title: "Premium Analysis",
-    description: "Perform premium analysis (charged per use)",
-    inputSchema: {
-      data: z.string().describe("Data to analyze"),
-    },
-    outputSchema: {
-      result: z.string(),
-      tokens: z.number(),
-    },
-  },
-  async ({ data }) => {
-    const output = analyze(data);
-
-    // Get subscriber identity (injected by MCPize gateway)
-    const { userId } = billing.getSubscriber();
-    if (isDev && userId) {
-      console.log(`  ${chalk.gray("subscriber:")} ${userId}`);
+    async ({ name }) => {
+      const output = hello(name);
+      return {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        structuredContent: output,
+      };
     }
+  );
 
-    // Charge for this premium feature
-    // Event must be configured in MCPize dashboard: Monetize > Events
-    billing.charge("premium-analysis");
+  // Register an "echo" tool for testing
+  server.registerTool(
+    "echo",
+    {
+      title: "Echo Tool",
+      description: "Echoes back the input text",
+      inputSchema: {
+        text: z.string().describe("Text to echo"),
+      },
+      outputSchema: {
+        echo: z.string(),
+        timestamp: z.string(),
+      },
+    },
+    async ({ text }) => {
+      const output = echo(text);
+      return {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        structuredContent: output,
+      };
+    }
+  );
 
-    return {
-      content: [{ type: "text", text: JSON.stringify(output) }],
-      structuredContent: output,
-    };
-  }
-);
+  // Example: Tool with event billing
+  // To use this, create an event "premium-analysis" in MCPize dashboard
+  server.registerTool(
+    "analyze",
+    {
+      title: "Premium Analysis",
+      description: "Perform premium analysis (charged per use)",
+      inputSchema: {
+        data: z.string().describe("Data to analyze"),
+      },
+      outputSchema: {
+        result: z.string(),
+        tokens: z.number(),
+      },
+    },
+    async ({ data }) => {
+      const output = analyze(data);
+
+      // Get subscriber identity (injected by MCPize gateway)
+      const { userId } = billing.getSubscriber();
+      if (isDev && userId) {
+        console.log(`  ${chalk.gray("subscriber:")} ${userId}`);
+      }
+
+      // Charge for this premium feature
+      // Event must be configured in MCPize dashboard: Monetize > Events
+      billing.charge("premium-analysis");
+
+      return {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        structuredContent: output,
+      };
+    }
+  );
+
+  return server;
+}
 
 // ============================================================================
 // Express App Setup
@@ -253,6 +264,9 @@ app.post("/mcp", billing.middleware(), async (req: Request, res: Response) => {
     transport.close();
   });
 
+  // Fresh server instance per request (see createMcpServer above) — required for
+  // stateless streamable-HTTP so a second connection never reuses a transport.
+  const server = createMcpServer();
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);
 });
