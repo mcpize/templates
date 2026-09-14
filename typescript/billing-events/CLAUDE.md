@@ -141,6 +141,21 @@ app.post("/mcp", billing.middleware(), async (req, res) => { ... });
 
 Events must be configured in MCPize dashboard: **Monetize > Events**.
 
+### Charging without HTTP header access
+
+If your runtime can't set response headers from a tool handler (R `mcptools`,
+some Python/PHP frameworks), return the charge inside the tool result instead.
+The gateway reads `result._meta["mcpize/charge"]` exactly like the header:
+
+```json
+{
+  "content": [{ "type": "text", "text": "..." }],
+  "_meta": { "mcpize/charge": { "event": "event-name", "count": 5 } }
+}
+```
+
+`count` must be a positive integer. One charge per tool call.
+
 ## Best Practices
 
 1. **Tools vs Resources**: Use tools for actions, resources for data
