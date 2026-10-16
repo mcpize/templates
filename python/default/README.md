@@ -2,7 +2,7 @@
 
 [![MCPize](https://mcpize.com/badge/@mcpize/mcpize?type=hosted)](https://mcpize.com)
 
-MCP server built with [FastMCP 2.0](https://gofastmcp.com) for [MCPize](https://mcpize.com).
+MCP server built with [FastMCP 4](https://gofastmcp.com) for [MCPize](https://mcpize.com).
 
 ## Requirements
 
@@ -37,6 +37,7 @@ mv src/my_mcp_server src/your_project_name
 | `Makefile` | `uv run` script name in `run` target |
 | `src/*/server.py` | `FastMCP("your-project-name")` |
 | `tests/test_tools.py` | `from your_project_name.tools import ...` |
+| `tests/test_server.py` | `from your_project_name.server import mcp` |
 
 > **Important**: The directory name uses underscores (`your_project_name`), while the package name in pyproject.toml uses hyphens (`your-project-name`). Both `mcpize.yaml` entry and Dockerfile CMD must match the directory name.
 
@@ -59,7 +60,8 @@ make format     # Auto-format code
 ## Testing
 
 ```bash
-npx @anthropic-ai/mcp-inspector http://localhost:8080/mcp
+make test       # Unit tests + in-memory MCP client tests
+npx @modelcontextprotocol/inspector   # Then connect to http://localhost:8080/mcp (Streamable HTTP)
 ```
 
 ## Deploy
@@ -76,7 +78,8 @@ mcpize deploy
 │   ├── server.py       # MCP server and tools
 │   └── py.typed        # PEP 561 marker
 ├── tests/
-│   └── test_tools.py
+│   ├── test_tools.py
+│   └── test_server.py
 ├── pyproject.toml
 ├── Makefile
 └── Dockerfile

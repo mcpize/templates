@@ -1,12 +1,13 @@
 # MCP Server Development Rules
 
 ## Project Context
-Python MCP server for MCPize using FastMCP 2.0 with src-layout.
+Python MCP server for MCPize using FastMCP 4 (fastmcp>=4.1,<5) with src-layout.
 
 ## Structure
 - src/my_mcp_server/tools.py: Pure tool functions (testable)
 - src/my_mcp_server/server.py: FastMCP app, registers tools
 - tests/test_tools.py: Unit tests
+- tests/test_server.py: In-memory MCP client tests (fastmcp.Client)
 - tests/conftest.py: Pytest fixtures
 
 ## Code Style

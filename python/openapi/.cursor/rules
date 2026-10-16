@@ -1,7 +1,7 @@
 # OpenAPI MCP Server Development Rules
 
 ## Project Context
-Python MCP server generated from OpenAPI specification using FastMCP 2.0 with src-layout.
+Python MCP server generated from OpenAPI specification using FastMCP 4 with src-layout.
 
 ## Structure
 - src/server/main.py: FastMCP.from_openapi() entry point, middleware, health endpoint
@@ -12,11 +12,13 @@ Python MCP server generated from OpenAPI specification using FastMCP 2.0 with sr
 - Python 3.13 with modern type hints
 - Google-style docstrings (Args/Returns)
 - Logging: logger.info("message %s", value) — lazy evaluation
-- Use async def for I/O (httpx, databases, files)
+- Use async def for I/O (httpx2, databases, files)
 
 ## How It Works
 FastMCP.from_openapi() converts every OpenAPI endpoint into an MCP tool automatically.
 The server loads the spec from OPENAPI_URL (env var) or local openapi.json file.
+API calls go through an httpx2.AsyncClient (FastMCP 4 uses httpx2, not httpx).
+RouteMap/MCPType: from fastmcp.server.providers.openapi import RouteMap, MCPType (pattern is a regex).
 
 ## Adding Custom Tools
 ```python

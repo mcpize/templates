@@ -65,6 +65,7 @@ def main():
         "Makefile",
         f"src/{pkg_underscore}/server.py",
         "tests/test_tools.py",
+        "tests/test_server.py",
         "README.md",
         "CLAUDE.md",
     ]

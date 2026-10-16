@@ -8,7 +8,7 @@ import time
 from os import getenv
 from pathlib import Path
 
-import httpx
+import httpx2
 from fastmcp import FastMCP
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from rich.console import Console
@@ -59,8 +59,8 @@ class DevLoggingMiddleware(Middleware):
         method = context.method
         message = context.message
 
-        # Skip noisy notifications
-        if method == "notifications/initialized":
+        # Skip notifications (initialized, cancelled, progress, ...)
+        if context.type == "notification":
             return await call_next(context)
 
         # Log request
@@ -76,20 +76,29 @@ class DevLoggingMiddleware(Middleware):
             params_str = ""
             if message:
                 with contextlib.suppress(Exception):
-                    params_str = (
-                        f" [dim]{truncate(json.dumps(message, default=str))}[/dim]"
-                    )
+                    if hasattr(message, "model_dump"):
+                        message = message.model_dump(mode="json", by_alias=True, exclude_none=True)
+                    if message:
+                        params_str = f" [dim]{truncate(json.dumps(message, default=str))}[/dim]"
             console.print(f"[dim][{timestamp()}][/dim] [cyan]→[/cyan] {method}{params_str}")
 
-        # Execute and time
+        # Execute and time (tool failures and invalid requests are raised as exceptions)
         start = time.time()
-        result = await call_next(context)
+        try:
+            result = await call_next(context)
+        except Exception as e:
+            latency = format_latency((time.time() - start) * 1000)
+            console.print(
+                f"[dim][{timestamp()}][/dim] [red]✖[/red] {method}"
+                f" [red]{truncate(str(e))}[/red] ({latency})"
+            )
+            raise
         latency_ms = (time.time() - start) * 1000
 
         # Log response
         latency = format_latency(latency_ms)
 
-        if hasattr(result, "isError") and result.isError:
+        if getattr(result, "is_error", False):
             error_msg = truncate(str(result))
             console.print(
                 f"[dim][{timestamp()}][/dim] [red]✖[/red] {method}"
@@ -109,9 +118,7 @@ class DevLoggingMiddleware(Middleware):
                         f"[dim][{timestamp()}][/dim] [green]✓[/green] tools/call ({latency})"
                     )
             except Exception:
-                console.print(
-                    f"[dim][{timestamp()}][/dim] [green]✓[/green] tools/call ({latency})"
-                )
+                console.print(f"[dim][{timestamp()}][/dim] [green]✓[/green] tools/call ({latency})")
         else:
             console.print(f"[dim][{timestamp()}][/dim] [green]✓[/green] {method} ({latency})")
 
@@ -140,7 +147,7 @@ def load_spec() -> dict:
     if OPENAPI_URL:
         try:
             logger.info("Loading OpenAPI spec from %s", OPENAPI_URL)
-            response = httpx.get(OPENAPI_URL, timeout=10.0)
+            response = httpx2.get(OPENAPI_URL, timeout=10.0)
             response.raise_for_status()
             return response.json()
         except Exception as e:
@@ -177,8 +184,8 @@ def create_mcp_server() -> FastMCP:
 
     logger.info("API base URL: %s", base_url)
 
-    # Create HTTP client for API calls
-    client = httpx.AsyncClient(base_url=base_url)
+    # Create HTTP client for API calls (httpx2 defaults to a 5s timeout)
+    client = httpx2.AsyncClient(base_url=base_url, timeout=30.0)
 
     # Generate MCP server from OpenAPI spec
     return FastMCP.from_openapi(
@@ -222,9 +229,10 @@ def main() -> None:
     signal.signal(signal.SIGTERM, handle_sigterm)
 
     mcp.run(
-        transport="streamable-http",
+        transport="http",
         host="0.0.0.0",
         port=port,
+        show_banner=False,  # We print our own startup banner above
     )
 
 

@@ -23,6 +23,8 @@ USER nobody
 ENV PORT=8080
 ENV PYTHONUNBUFFERED=1
 ENV LOG_LEVEL=INFO
+# Skip FastMCP's PyPI version check at startup
+ENV FASTMCP_CHECK_FOR_UPDATES=off
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

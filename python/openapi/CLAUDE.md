@@ -1,6 +1,6 @@
 # OpenAPI MCP Server Development Guide
 
-Python MCP server generated from OpenAPI specification using FastMCP 2.0.
+Python MCP server generated from OpenAPI specification using FastMCP 4.
 
 ## Project Structure
 
@@ -22,12 +22,15 @@ This server uses FastMCP's `from_openapi()` to automatically convert OpenAPI end
 ```python
 mcp = FastMCP.from_openapi(
     openapi_spec=spec,
-    client=httpx.AsyncClient(base_url=api_url),
+    client=httpx2.AsyncClient(base_url=api_url, timeout=30.0),
     name="API Name",
 )
 ```
 
 Every API endpoint becomes an MCP tool that AI models can call.
+
+FastMCP 4 uses `httpx2` (a drop-in fork of `httpx`): pass an `httpx2.AsyncClient`, not an
+`httpx.AsyncClient` (deprecated, emits a warning).
 
 ## Commands
 
@@ -57,14 +60,14 @@ To customize how endpoints are mapped to MCP tools, edit `main.py`:
 
 ```python
 from fastmcp import FastMCP
-from fastmcp.utilities.openapi import RouteMap, MCPType
+from fastmcp.server.providers.openapi import RouteMap, MCPType
 
 # Make all endpoints tools (default behavior)
 route_maps = [RouteMap(mcp_type=MCPType.TOOL)]
 
-# Or exclude certain paths
+# Or exclude certain paths (pattern is a regex, not a glob)
 route_maps = [
-    RouteMap(pattern="/internal/*", mcp_type=MCPType.EXCLUDE),
+    RouteMap(pattern=r"^/internal/.*", mcp_type=MCPType.EXCLUDE),
     RouteMap(mcp_type=MCPType.TOOL),
 ]
 
@@ -113,7 +116,7 @@ mcpize deploy --yes
 
 1. **Keep local spec**: Always have `openapi.json` as fallback
 2. **API_BASE_URL**: Set explicitly if API URL differs from spec
-3. **Timeouts**: The default HTTP timeout is 10s for spec fetch
+3. **Timeouts**: Spec fetch uses 10s; API calls use the client's 30s timeout (httpx2 default is 5s)
 4. **Logging**: Check logs for spec loading issues
 5. **Testing**: Test with actual API before deploying
 
@@ -131,4 +134,4 @@ mcpize deploy --yes
 **API calls failing**
 - Verify `API_BASE_URL` is correct
 - Check API authentication requirements
-- Review httpx client configuration
+- Review the httpx2 client configuration (base URL, timeout, auth headers)

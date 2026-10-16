@@ -1,6 +1,6 @@
 # MCP Server Development Guide
 
-Python MCP server built with FastMCP 2.0 using src-layout.
+Python MCP server built with FastMCP 4 (`fastmcp>=4.1,<5`) using src-layout.
 
 ## Renaming the Project
 
@@ -13,6 +13,7 @@ The template uses `my_mcp_server` as the package name. To rename, update ALL of 
 5. `Makefile` → `uv run your-name` (run target)
 6. `src/*/server.py` → `FastMCP("your-name")`
 7. `tests/test_tools.py` → `from your_name.tools import ...`
+8. `tests/test_server.py` → `from your_name.server import mcp`
 
 Directory name uses underscores (`your_name`), package name uses hyphens (`your-name`).
 Missing any of these causes broken imports or failed deploys.
@@ -28,7 +29,8 @@ Missing any of these causes broken imports or failed deploys.
 ├── tests/
 │   ├── __init__.py     # Test package marker
 │   ├── conftest.py     # Pytest fixtures
-│   └── test_tools.py   # Tool unit tests
+│   ├── test_tools.py   # Tool unit tests
+│   └── test_server.py  # In-memory MCP client tests
 ├── pyproject.toml      # Dependencies and tool config
 ├── Makefile            # Common commands
 ├── Dockerfile          # Container build

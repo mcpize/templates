@@ -58,8 +58,8 @@ class DevLoggingMiddleware(Middleware):
         method = context.method
         message = context.message
 
-        # Skip noisy notifications
-        if method == "notifications/initialized":
+        # Skip noisy notifications (FastMCP 4 routes every inbound message here)
+        if context.type == "notification":
             return await call_next(context)
 
         # Log request
@@ -75,20 +75,31 @@ class DevLoggingMiddleware(Middleware):
             params_str = ""
             if message:
                 with contextlib.suppress(Exception):
-                    params_str = (
-                        f" [dim]{truncate(json.dumps(message, default=str))}[/dim]"
-                    )
+                    if hasattr(message, "model_dump"):
+                        message = message.model_dump(mode="json", by_alias=True, exclude_none=True)
+                    if message:
+                        params_str = f" [dim]{truncate(json.dumps(message, default=str))}[/dim]"
             console.print(f"[dim][{timestamp()}][/dim] [cyan]→[/cyan] {method}{params_str}")
 
-        # Execute and time
+        # Execute and time. Tool errors and validation failures are raised as
+        # exceptions, so log them here and re-raise to let FastMCP report them.
         start = time.time()
-        result = await call_next(context)
+        try:
+            result = await call_next(context)
+        except Exception as e:
+            latency = format_latency((time.time() - start) * 1000)
+            error_msg = truncate(" ".join(f"{type(e).__name__}: {e}".split()))
+            console.print(
+                f"[dim][{timestamp()}][/dim] [red]✖[/red] {method}"
+                f" [red]{error_msg}[/red] ({latency})"
+            )
+            raise
         latency_ms = (time.time() - start) * 1000
 
         # Log response
         latency = format_latency(latency_ms)
 
-        if hasattr(result, "isError") and result.isError:
+        if getattr(result, "is_error", False):
             error_msg = truncate(str(result))
             console.print(
                 f"[dim][{timestamp()}][/dim] [red]✖[/red] {method}"
@@ -108,9 +119,7 @@ class DevLoggingMiddleware(Middleware):
                         f"[dim][{timestamp()}][/dim] [green]✓[/green] tools/call ({latency})"
                     )
             except Exception:
-                console.print(
-                    f"[dim][{timestamp()}][/dim] [green]✓[/green] tools/call ({latency})"
-                )
+                console.print(f"[dim][{timestamp()}][/dim] [green]✓[/green] tools/call ({latency})")
         else:
             console.print(f"[dim][{timestamp()}][/dim] [green]✓[/green] {method} ({latency})")
 
@@ -125,6 +134,7 @@ mcp = FastMCP("my-mcp-server")
 
 # Add dev logging middleware
 mcp.add_middleware(DevLoggingMiddleware())
+
 
 # Health endpoint
 @mcp.custom_route("/health", methods=["GET"])
@@ -159,9 +169,10 @@ def main() -> None:
     signal.signal(signal.SIGTERM, handle_sigterm)
 
     mcp.run(
-        transport="streamable-http",
+        transport="http",  # Streamable HTTP, served at /mcp
         host="0.0.0.0",
         port=port,
+        show_banner=False,  # we print our own banner above
     )
 
 
