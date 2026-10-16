@@ -13,6 +13,7 @@ from rich.console import Console
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from . import __version__
 from .tools import delayed_echo, echo, hello
 
 logging.basicConfig(
@@ -130,7 +131,8 @@ class DevLoggingMiddleware(Middleware):
 # MCP Server Setup
 # ============================================================================
 
-mcp = FastMCP("my-mcp-server")
+# version is reported as serverInfo.version (FastMCP's own version if omitted)
+mcp = FastMCP("my-mcp-server", version=__version__)
 
 # Add dev logging middleware
 mcp.add_middleware(DevLoggingMiddleware())

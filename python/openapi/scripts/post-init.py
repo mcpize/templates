@@ -11,12 +11,16 @@ Environment variables (from mcpize init options):
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from urllib.request import urlopen
 
+TEMPLATE_NAME = "my-openapi-mcp"
+
 project_dir = Path(os.environ.get("MCPIZE_PROJECT_DIR", "."))
-project_name = os.environ.get("MCPIZE_PROJECT_NAME", "my-openapi-mcp")
+project_name = os.environ.get("MCPIZE_PROJECT_NAME", TEMPLATE_NAME)
 from_url = os.environ.get("MCPIZE_INIT_FROM_URL", "")
 from_file = os.environ.get("MCPIZE_INIT_FROM_FILE", "")
 api_base_url = os.environ.get("MCPIZE_INIT_API_BASE_URL", "")
@@ -36,20 +40,34 @@ def load_yaml(content: str) -> dict:
         return json.loads(content)
 
 
+def relock() -> None:
+    """Refresh uv.lock after the rename so `uv sync --frozen` keeps working."""
+    hint = f"run `uv lock` in {project_dir} before `uv sync --frozen` or `mcpize deploy`"
+    uv = shutil.which("uv")
+    if uv is None:
+        print(f"  Warning: uv not found, uv.lock still has the old name; install uv and {hint}")
+        return
+    result = subprocess.run(
+        [uv, "lock", "--quiet"], cwd=project_dir, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        print(f"  Warning: `uv lock` failed: {result.stderr.strip()}")
+        print(f"  To fix: {hint}")
+        return
+    print("  Updated uv.lock")
+
+
 def rename_project():
     """Rename project from template defaults if project name differs."""
-    if project_name == "my-openapi-mcp":
+    if project_name == TEMPLATE_NAME:
         return
-    pyproject_path = project_dir / "pyproject.toml"
-    if pyproject_path.exists():
-        content = pyproject_path.read_text()
-        content = content.replace('name = "my-openapi-mcp"', f'name = "{project_name}"')
-        content = content.replace(
-            'my-openapi-mcp = "server.main:main"',
-            f'{project_name} = "server.main:main"',
-        )
-        pyproject_path.write_text(content)
-        print(f"Updated project name to {project_name}")
+    # pyproject.toml: name, repository URL, script; __init__.py: version lookup
+    for rel_path in ["pyproject.toml", "src/server/__init__.py"]:
+        file_path = project_dir / rel_path
+        if file_path.exists():
+            file_path.write_text(file_path.read_text().replace(TEMPLATE_NAME, project_name))
+    print(f"Updated project name to {project_name}")
+    relock()
 
 
 def main():
@@ -126,6 +144,9 @@ API_BASE_URL={extracted_base_url}
 # Server Configuration
 PORT=8080
 LOG_LEVEL=INFO
+
+# Set to "production" to disable dev logging middleware
+ENV=development
 """
     env_path.write_text(env_content)
     print("Updated .env.example with configuration")

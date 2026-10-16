@@ -5,6 +5,7 @@ Python MCP server generated from OpenAPI specification using FastMCP 4 with src-
 
 ## Structure
 - src/server/main.py: FastMCP.from_openapi() entry point, middleware, health endpoint
+- tests/test_server.py: in-memory Client tests via create_mcp_server(spec, mock_client)
 - openapi.json: OpenAPI specification (downloaded at init)
 - mcpize.yaml: MCPize deployment config
 
@@ -33,6 +34,7 @@ def custom_tool(param: str) -> str:
 ```
 uv sync                          # Install dependencies
 uv run python -m server.main     # Start server
+uv run pytest                    # In-memory tests (httpx2.MockTransport, no network)
 ```
 
 ## Important

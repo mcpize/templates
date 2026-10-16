@@ -11,6 +11,7 @@ Environment variables (set by mcpize init):
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 TEMPLATE_HYPHEN = "my-mcp-server"
@@ -35,6 +36,23 @@ def replace_in_file(file_path: Path, replacements: list[tuple[str, str]]) -> boo
         file_path.write_text(content)
         return True
     return False
+
+
+def relock() -> None:
+    """Refresh uv.lock after the rename so `uv sync --frozen` keeps working."""
+    hint = f"run `uv lock` in {project_dir} before `uv sync --frozen` or `mcpize deploy`"
+    uv = shutil.which("uv")
+    if uv is None:
+        print(f"  Warning: uv not found, uv.lock still has the old name; install uv and {hint}")
+        return
+    result = subprocess.run(
+        [uv, "lock", "--quiet"], cwd=project_dir, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        print(f"  Warning: `uv lock` failed: {result.stderr.strip()}")
+        print(f"  To fix: {hint}")
+        return
+    print("  Updated uv.lock")
 
 
 def main():
@@ -63,11 +81,13 @@ def main():
         "mcpize.yaml",
         "Dockerfile",
         "Makefile",
+        f"src/{pkg_underscore}/__init__.py",
         f"src/{pkg_underscore}/server.py",
         "tests/test_tools.py",
         "tests/test_server.py",
         "README.md",
         "CLAUDE.md",
+        ".cursor/rules",
     ]
 
     for rel_path in files_to_update:
@@ -76,8 +96,7 @@ def main():
             print(f"  Updated {rel_path}")
 
     # 3. Regenerate lock file after pyproject.toml name change
-    print("  Updating uv.lock...")
-    os.system(f"cd {project_dir} && uv lock --quiet 2>/dev/null")
+    relock()
 
     print(f"Done! Project renamed to {project_name}")
 

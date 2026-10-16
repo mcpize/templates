@@ -44,9 +44,13 @@ uv sync
 # Run with auto-reload (if using watchfiles)
 uv run python -m server.main
 
-# Run tests
+# Run tests (in-memory MCP client, API mocked with httpx2.MockTransport)
 uv run pytest
 ```
+
+`tests/test_server.py` checks that your `openapi.json` loads and calls a tool from a small
+inline spec, so it keeps passing after you replace the spec. Add tests for your own endpoints
+the same way: `create_mcp_server(spec, client)` with a mocked `httpx2.AsyncClient`.
 
 ## Deployment
 

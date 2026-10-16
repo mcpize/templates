@@ -11,9 +11,11 @@ The template uses `my_mcp_server` as the package name. To rename, update ALL of 
 3. `mcpize.yaml` → `entry: src/your_name/server.py` and `command: .venv/bin/python -m your_name.server`
 4. `Dockerfile` → `CMD [".venv/bin/python", "-m", "your_name.server"]`
 5. `Makefile` → `uv run your-name` (run target)
-6. `src/*/server.py` → `FastMCP("your-name")`
-7. `tests/test_tools.py` → `from your_name.tools import ...`
-8. `tests/test_server.py` → `from your_name.server import mcp`
+6. `src/*/server.py` → `FastMCP("your-name", version=__version__)`
+7. `src/*/__init__.py` → `version("your-name")` (serverInfo.version comes from pyproject)
+8. `tests/test_tools.py` → `from your_name.tools import ...`
+9. `tests/test_server.py` → `from your_name import __version__`, `from your_name.server import mcp`, server name
+10. Run `uv lock` so `uv sync --frozen` (Dockerfile, mcpize.yaml) sees the new name
 
 Directory name uses underscores (`your_name`), package name uses hyphens (`your-name`).
 Missing any of these causes broken imports or failed deploys.
@@ -22,7 +24,7 @@ Missing any of these causes broken imports or failed deploys.
 
 ```
 ├── src/my_mcp_server/
-│   ├── __init__.py     # Package version
+│   ├── __init__.py     # Package version (read from installed metadata)
 │   ├── tools.py        # Pure tool functions (testable)
 │   ├── server.py       # FastMCP app entry point
 │   └── py.typed        # PEP 561 type marker

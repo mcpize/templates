@@ -10,10 +10,13 @@ from pathlib import Path
 
 import httpx2
 from fastmcp import FastMCP
+from fastmcp.server.lifespan import lifespan
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from rich.console import Console
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+from . import __version__
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -162,36 +165,60 @@ def load_spec() -> dict:
     raise RuntimeError("No OpenAPI spec available. Set OPENAPI_URL or provide openapi.json file.")
 
 
-def create_mcp_server() -> FastMCP:
-    """Create MCP server from OpenAPI specification."""
-    spec = load_spec()
+def create_mcp_server(
+    spec: dict | None = None,
+    client: httpx2.AsyncClient | None = None,
+) -> FastMCP:
+    """Create MCP server from OpenAPI specification.
+
+    Args:
+        spec: OpenAPI spec dict. Defaults to load_spec().
+        client: HTTP client for API calls. Defaults to an httpx2.AsyncClient for the
+            resolved base URL. Tests pass one with httpx2.MockTransport.
+
+    Returns:
+        FastMCP server whose lifespan closes the HTTP client on shutdown.
+    """
+    if spec is None:
+        spec = load_spec()
 
     # Get API title from spec
     title = spec.get("info", {}).get("title", "OpenAPI MCP Server")
     logger.info("Creating MCP server: %s", title)
 
-    # Determine base URL: explicit config > spec servers > error
-    base_url = API_BASE_URL
-    if not base_url:
-        servers = spec.get("servers", [])
-        if servers:
-            base_url = servers[0].get("url", "")
+    if client is None:
+        # Determine base URL: explicit config > spec servers > error
+        base_url = API_BASE_URL
+        if not base_url:
+            servers = spec.get("servers", [])
+            if servers:
+                base_url = servers[0].get("url", "")
 
-    if not base_url:
-        raise RuntimeError(
-            "No API base URL found. Set API_BASE_URL or add servers to OpenAPI spec."
-        )
+        if not base_url:
+            raise RuntimeError(
+                "No API base URL found. Set API_BASE_URL or add servers to OpenAPI spec."
+            )
 
-    logger.info("API base URL: %s", base_url)
+        logger.info("API base URL: %s", base_url)
 
-    # Create HTTP client for API calls (httpx2 defaults to a 5s timeout)
-    client = httpx2.AsyncClient(base_url=base_url, timeout=30.0)
+        # Create HTTP client for API calls (httpx2 defaults to a 5s timeout)
+        client = httpx2.AsyncClient(base_url=base_url, timeout=30.0)
+
+    # FastMCP closes only clients it creates itself, so close ours on server shutdown
+    @lifespan
+    async def close_http_client(server: FastMCP):
+        try:
+            yield {}
+        finally:
+            await client.aclose()
 
     # Generate MCP server from OpenAPI spec
     return FastMCP.from_openapi(
         openapi_spec=spec,
         client=client,
         name=title,
+        version=__version__,  # serverInfo.version (defaults to FastMCP's own version)
+        lifespan=close_http_client,
     )
 
 

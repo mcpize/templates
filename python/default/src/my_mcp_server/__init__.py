@@ -1,3 +1,8 @@
 """MCP server created with MCPize."""
 
-__version__ = "1.0.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("my-mcp-server")
+except PackageNotFoundError:  # running from source without `uv sync`
+    __version__ = "0.0.0"

@@ -3,6 +3,7 @@
 import pytest
 from fastmcp import Client
 
+from my_mcp_server import __version__
 from my_mcp_server.server import mcp
 
 
@@ -20,3 +21,8 @@ async def test_lists_tools(client: Client):
 async def test_calls_hello(client: Client):
     result = await client.call_tool("hello", {"name": "World"})
     assert result.data == {"message": "Hello, World! Welcome to MCP."}
+
+
+async def test_reports_package_version(client: Client):
+    assert client.server_info.name == "my-mcp-server"
+    assert client.server_info.version == __version__

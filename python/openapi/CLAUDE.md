@@ -6,8 +6,11 @@ Python MCP server generated from OpenAPI specification using FastMCP 4.
 
 ```
 ├── src/server/
-│   ├── __init__.py     # Package marker
+│   ├── __init__.py     # Package version (read from installed metadata)
 │   └── main.py         # FastMCP.from_openapi() entry point
+├── tests/
+│   ├── conftest.py     # Offline env for importing server.main
+│   └── test_server.py  # In-memory MCP client tests (httpx2.MockTransport)
 ├── openapi.json        # OpenAPI specification (downloaded at init)
 ├── pyproject.toml      # Dependencies
 ├── Dockerfile          # Container build
@@ -24,10 +27,16 @@ mcp = FastMCP.from_openapi(
     openapi_spec=spec,
     client=httpx2.AsyncClient(base_url=api_url, timeout=30.0),
     name="API Name",
+    version=__version__,          # serverInfo.version (FastMCP's own version if omitted)
+    lifespan=close_http_client,   # closes the client on shutdown
 )
 ```
 
 Every API endpoint becomes an MCP tool that AI models can call.
+
+FastMCP closes only clients it creates itself, so `create_mcp_server()` closes the client it
+passes in from a server lifespan. A closed client cannot be reopened: build a new server with
+`create_mcp_server(spec, client)` for each test instead of reusing the module-level `mcp`.
 
 FastMCP 4 uses `httpx2` (a drop-in fork of `httpx`): pass an `httpx2.AsyncClient`, not an
 `httpx.AsyncClient` (deprecated, emits a warning).
@@ -37,7 +46,12 @@ FastMCP 4 uses `httpx2` (a drop-in fork of `httpx`): pass an `httpx2.AsyncClient
 ```bash
 uv sync                          # Install dependencies
 uv run python -m server.main     # Start server
+uv run pytest                    # Run tests
+uv run ruff check . && uv run ruff format .   # Lint and format
 ```
+
+After renaming the project in `pyproject.toml`, run `uv lock` (Dockerfile and `mcpize.yaml` use
+`uv sync --frozen`). `mcpize init` does this for you.
 
 ## Configuration
 

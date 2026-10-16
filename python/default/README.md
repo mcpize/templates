@@ -35,9 +35,12 @@ mv src/my_mcp_server src/your_project_name
 | `mcpize.yaml` | `entry` path, `startCommand.command` module path |
 | `Dockerfile` | `CMD` module path |
 | `Makefile` | `uv run` script name in `run` target |
-| `src/*/server.py` | `FastMCP("your-project-name")` |
+| `src/*/server.py` | `FastMCP("your-project-name", ...)` |
+| `src/*/__init__.py` | `version("your-project-name")` |
 | `tests/test_tools.py` | `from your_project_name.tools import ...` |
-| `tests/test_server.py` | `from your_project_name.server import mcp` |
+| `tests/test_server.py` | `from your_project_name...` imports, server name |
+
+Then run `uv lock` so `uv sync --frozen` (used by the Dockerfile and `mcpize.yaml`) picks up the new name. `mcpize init` does all of this for you.
 
 > **Important**: The directory name uses underscores (`your_project_name`), while the package name in pyproject.toml uses hyphens (`your-project-name`). Both `mcpize.yaml` entry and Dockerfile CMD must match the directory name.
 
