@@ -33,9 +33,10 @@ mcpize deploy --yes
 ## Development
 
 ```bash
-npm run dev     # Start with hot reload (localhost:8080)
-npm run build   # Build for production
-npm start       # Run production build
+npm run dev         # Start with hot reload (localhost:8080)
+npm run build       # Build for production
+npm start           # Run production build
+npm run test:smoke  # Health + initialize + tools/list, repeated (server must be running)
 ```
 
 ## What Gets Generated
@@ -43,7 +44,7 @@ npm start       # Run production build
 The template uses [openapi-mcp-generator](https://github.com/harsha-iiiv/openapi-mcp-generator) to create:
 
 - MCP tools for each OpenAPI endpoint
-- Streamable HTTP transport (Cloud Run compatible)
+- Stateless Streamable HTTP transport (Express, fresh MCP server per request, Cloud Run compatible)
 - TypeScript types from OpenAPI schemas
 - Automatic request/response validation
 
@@ -52,8 +53,11 @@ The template uses [openapi-mcp-generator](https://github.com/harsha-iiiv/openapi
 ```
 my-api/
 ├── src/
-│   ├── index.ts           # MCP server with tools
-│   └── streamable-http.ts # HTTP transport
+│   ├── index.ts           # MCP tools + createServer() factory
+│   └── streamable-http.ts # HTTP transport (/mcp, /health)
+├── scripts/
+│   ├── post-init.js       # Generates src/ from the OpenAPI spec
+│   └── smoke-test.js      # npm run test:smoke
 ├── mcpize.yaml            # MCPize configuration
 ├── Dockerfile             # Cloud Run deployment
 ├── package.json
@@ -65,6 +69,7 @@ my-api/
 The server uses environment variables:
 
 - `PORT` - Server port (default: 8080, set by Cloud Run)
+- `API_BASE_URL` - Upstream API base URL (defaults to the spec's `servers` entry)
 
 ## Deployment
 

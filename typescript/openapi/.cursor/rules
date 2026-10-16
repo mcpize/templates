@@ -5,7 +5,8 @@ This is an MCP (Model Context Protocol) server for MCPize hosting platform.
 Uses @modelcontextprotocol/sdk with Streamable HTTP transport.
 
 ## Key Files
-- src/index.ts: Main server with tool registrations
+- src/index.ts: Generated tools + createServer() factory
+- src/streamable-http.ts: Stateless HTTP transport (/mcp, /health), written by post-init
 - mcpize.yaml: Deployment manifest
 - Dockerfile: Container configuration
 
@@ -18,18 +19,22 @@ Uses @modelcontextprotocol/sdk with Streamable HTTP transport.
 ## MCP Tool Pattern
 Generated src/index.ts uses the low-level `Server` (not `McpServer`), so there is no
 `server.registerTool()`. Tools are entries in `toolDefinitionMap` (JSON Schema
-inputSchema) served by the ListToolsRequestSchema / CallToolRequestSchema handlers.
-Add API endpoints by updating the OpenAPI spec and regenerating.
+inputSchema) served by the ListToolsRequestSchema / CallToolRequestSchema handlers,
+registered inside `createServer()` — a fresh Server is built for every request
+(stateless Streamable HTTP; never reuse one Server across transports).
+Add API endpoints by updating the OpenAPI spec and regenerating with
+`MCPIZE_INIT_FROM_URL=<spec> node scripts/post-init.js` (not the raw generator).
 
 ## Important
-- Always return both content and structuredContent
-- Use descriptive tool names (kebab-case)
-- Add .describe() to all Zod schema fields
-- Handle errors gracefully in handlers
+- Tool names come from OpenAPI operationIds; inputSchema is JSON Schema
+  (validated at call time via json-schema-to-zod, zod 3)
+- Handle errors gracefully in handlers (return error text, don't throw)
+- Regeneration replaces src/ — custom edits there are lost
 - Server runs on PORT env var (default 8080)
 - Health endpoint at /health
 - MCP endpoint at /mcp
 
 ## Testing
 Run with: npm run dev
+Smoke test (server running): npm run test:smoke
 Test with MCP Inspector: npx @modelcontextprotocol/inspector
