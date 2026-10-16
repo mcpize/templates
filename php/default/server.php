@@ -12,6 +12,8 @@ use Mcp\Server\Transport\Http\Middleware\DnsRebindingProtectionMiddleware;
 use Mcp\Server\Transport\StdioTransport;
 use Mcp\Server\Transport\StreamableHttpTransport;
 use Psr\Log\AbstractLogger;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Psr16Cache;
 
 /**
  * MCP Server Entry Point
@@ -30,9 +32,17 @@ function server_env(string $name, string $default = ''): string
     return is_string($value) && $value !== '' ? $value : $default;
 }
 
+// PHP rebuilds the server on every HTTP request, so discovery would rescan src/ each time.
+// MCP_DISCOVERY_CACHE=1 (set in the Dockerfile; the image's code never changes) caches the
+// scan result in the temp dir, so it runs once per container. Left off locally so new
+// tools show up without clearing a cache.
+$discoveryCache = server_env('MCP_DISCOVERY_CACHE') === '1'
+    ? new Psr16Cache(new FilesystemAdapter('mcp-discovery'))
+    : null;
+
 $builder = Server::builder()
     ->setServerInfo('my-mcp-server', '1.0.0', 'MCP server created with MCPize')
-    ->setDiscovery(__DIR__, ['src']);
+    ->setDiscovery(__DIR__, ['src'], cache: $discoveryCache);
 
 // Log to stderr - never write to STDOUT, it carries the protocol in STDIO mode.
 if (server_env('DEBUG') === '1') {
@@ -68,9 +78,13 @@ if ($path !== '/mcp') {
 $builder->setSession(new FileSessionStore(sys_get_temp_dir() . '/mcp-sessions'));
 
 // DNS rebinding protection only allows localhost by default. MCP_ALLOWED_HOSTS
-// takes a comma-separated host list, or "*" to disable the check when a proxy
-// (like the MCPize gateway) already validates the Host header.
-$allowedHosts = server_env('MCP_ALLOWED_HOSTS');
+// takes a comma-separated host list (exact names, no wildcards), or "*" to disable it.
+// On Cloud Run (K_SERVICE is set by the platform) it defaults to "*": MCPize deploys
+// with --no-allow-unauthenticated and calls the service by its own *.run.app URL, and
+// Google's front end routes only that service's hostnames to it, so a rebound
+// browser request cannot reach the container. Everywhere else, including a local
+// `docker run`, the localhost-only check stays on.
+$allowedHosts = server_env('MCP_ALLOWED_HOSTS', server_env('K_SERVICE') !== '' ? '*' : '');
 $middleware = match ($allowedHosts) {
     '' => null, // SDK defaults
     '*' => array_values(array_filter(

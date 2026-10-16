@@ -112,14 +112,17 @@ Server::builder()
     ->build();
 ```
 
-Discovery requires `symfony/finder` (already in composer.json).
+Discovery requires `symfony/finder` (already in composer.json). In Docker, `MCP_DISCOVERY_CACHE=1` passes a
+`Psr16Cache(new FilesystemAdapter('mcp-discovery'))` (`symfony/cache`) as the `cache:` argument, so the scan
+runs once per container. Locally it is off, so new tools appear on the next request.
 
 ## Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DEBUG` | `0` | Log SDK debug output to stderr |
-| `MCP_ALLOWED_HOSTS` | localhost only | Allowed `Host`/`Origin` hosts (comma-separated), `*` disables DNS rebinding protection (Dockerfile sets `*`) |
+| `MCP_ALLOWED_HOSTS` | localhost only (`*` on Cloud Run) | Allowed `Host`/`Origin` hosts (comma-separated, exact names), `*` disables DNS rebinding protection. Off by default on Cloud Run (detected via `K_SERVICE`): MCPize hosting is IAM-only and reached via its own `*.run.app` URL |
+| `MCP_DISCOVERY_CACHE` | `0` (`1` in Dockerfile) | `1` caches discovery results (PSR-16, temp dir), so `src/` is scanned once per container instead of per request |
 
 ## Testing with Inspector
 

@@ -121,7 +121,8 @@ class Prompts
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DEBUG` | `0` | Log SDK debug output to stderr |
-| `MCP_ALLOWED_HOSTS` | localhost only | DNS rebinding protection: comma-separated allowed hosts, or `*` to disable (set in Dockerfile, the MCPize gateway validates hosts) |
+| `MCP_ALLOWED_HOSTS` | localhost only (`*` on Cloud Run) | DNS rebinding protection: comma-separated allowed hosts (exact names), or `*` to disable. Set it when serving under a public hostname outside MCPize; on MCPize hosting (Cloud Run, IAM-only) the check is off |
+| `MCP_DISCOVERY_CACHE` | `0` (`1` in Dockerfile) | `1` caches the `src/` attribute scan in the temp dir (once per container); keep `0` while developing |
 
 ## Deployment
 

@@ -1,11 +1,11 @@
 # FrankenPHP: production PHP app server (Caddy), serves public/index.php
-FROM dunglas/frankenphp:1-php8.4
+# Alpine keeps the image ~250MB instead of ~670MB on Debian. FrankenPHP recommends the
+# glibc (Debian) image for heavily threaded workloads, since PHP is slower on musl:
+# switch to dunglas/frankenphp:1-php8.4 (and `useradd` below) if you hit that.
+FROM dunglas/frankenphp:1-php8.4-alpine
 
-# Install composer (unzip is needed to extract package archives)
+# Install composer (the image already ships unzip to extract package archives)
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends unzip \
-    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -20,15 +20,16 @@ COPY . .
 RUN composer dump-autoload --no-dev --optimize --no-interaction
 
 # Run as non-root user (port 8080 needs no extra capabilities)
-RUN useradd --uid 1000 appuser \
+RUN adduser -D -u 1000 appuser \
     && setcap -r /usr/local/bin/frankenphp \
     && chown -R appuser:appuser /config/caddy /data/caddy
 USER appuser
 
 # Caddyfile listens on plain HTTP $PORT (TLS is terminated by the MCPize gateway)
 ENV PORT=8080
-# Host validation is done by the gateway; see server.php
-ENV MCP_ALLOWED_HOSTS=*
+# Code is immutable in the image: scan src/ for MCP attributes once per container
+ENV MCP_DISCOVERY_CACHE=1
+# MCP_ALLOWED_HOSTS is not set: localhost-only Host check, off on Cloud Run (see server.php)
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
