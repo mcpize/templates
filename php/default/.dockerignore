@@ -1,0 +1,15 @@
+.git
+vendor/
+.env
+.env.*
+.phpunit.result.cache
+.phpunit.cache/
+tests/
+phpunit.xml*
+*.md
+*.log
+.DS_Store
+.idea/
+.vscode/
+.cursor/
+.mcpize/

@@ -1,0 +1,13 @@
+# FrankenPHP config used by the Dockerfile.
+# Plain HTTP on $PORT (default 8080); TLS is terminated by the MCPize gateway.
+{
+	# No admin API on :2019, so several instances can run side by side on different $PORTs
+	admin off
+	frankenphp
+}
+
+:{$PORT:8080} {
+	root /app/public
+	encode zstd br gzip
+	php_server
+}

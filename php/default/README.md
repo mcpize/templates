@@ -10,21 +10,31 @@ MCP server built with the [official PHP SDK](https://github.com/modelcontextprot
 # Install dependencies
 composer install
 
-# Run server (stdio)
-php server.php
+# Run HTTP server (Streamable HTTP on http://localhost:8080/mcp)
+composer start            # php -S localhost:8080 -t public
 
-# Or with MCP Inspector
+# Or STDIO with MCP Inspector
 npx @modelcontextprotocol/inspector php server.php
+
+# Run tests
+composer test
 ```
+
+Endpoints: `POST /mcp` (MCP), `GET /health` (health check). In Docker the app is served by
+[FrankenPHP](https://frankenphp.dev).
 
 ## Project Structure
 
 ```
-├── server.php          # Server entry point
+├── server.php          # Server entry point (HTTP + STDIO)
+├── public/
+│   └── index.php       # Web front controller (requires server.php)
 ├── src/
 │   └── Tools.php       # MCP tools (auto-discovered)
+├── tests/              # PHPUnit tests
 ├── composer.json       # Dependencies
 ├── mcpize.yaml         # MCPize deployment config
+├── Caddyfile           # FrankenPHP config (Docker), listens on $PORT
 └── Dockerfile          # Container build
 ```
 
@@ -59,6 +69,13 @@ class MyTools
     {
         return "Hello!";
     }
+
+    // Errors the model should see: throw ToolCallException (returns isError: true)
+    #[McpTool]
+    public function divide(float $a, float $b): float
+    {
+        return $b != 0 ? $a / $b : throw new \Mcp\Exception\ToolCallException('Division by zero');
+    }
 }
 ```
 
@@ -89,12 +106,22 @@ use Mcp\Capability\Attribute\McpPrompt;
 class Prompts
 {
     #[McpPrompt]
-    public function codeReview(string $code, string $language = 'php'): string
+    public function codeReview(string $code, string $language = 'php'): array
     {
-        return "Review this {$language} code:\n\n```{$language}\n{$code}\n```";
+        // Prompts return a list of messages (a plain string is rejected)
+        return [
+            ['role' => 'user', 'content' => "Review this {$language} code:\n\n```{$language}\n{$code}\n```"],
+        ];
     }
 }
 ```
+
+## Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DEBUG` | `0` | Log SDK debug output to stderr |
+| `MCP_ALLOWED_HOSTS` | localhost only | DNS rebinding protection: comma-separated allowed hosts, or `*` to disable (set in Dockerfile, the MCPize gateway validates hosts) |
 
 ## Deployment
 
@@ -104,6 +131,6 @@ mcpize deploy --yes
 
 ## Learn More
 
-- [MCP PHP SDK](https://github.com/modelcontextprotocol/php-sdk)
+- [MCP PHP SDK](https://github.com/modelcontextprotocol/php-sdk) ([docs](https://php.sdk.modelcontextprotocol.io/))
 - [MCPize Documentation](https://mcpize.com/docs)
 - [Model Context Protocol](https://modelcontextprotocol.io/)

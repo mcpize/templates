@@ -6,8 +6,8 @@ build:
   install: composer install --no-dev --optimize-autoloader
 
 startCommand:
-  type: stdio
-  command: php server.php
+  type: http
+  command: frankenphp run --config /app/Caddyfile
 
 configSchema:
   source: code

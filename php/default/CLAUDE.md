@@ -1,15 +1,19 @@
 # MCP Server Development Guide (PHP)
 
-PHP MCP server built with the official MCP PHP SDK.
+PHP MCP server built with the official MCP PHP SDK (`mcp/sdk` 0.8). Docs: https://php.sdk.modelcontextprotocol.io/
 
 ## Project Structure
 
 ```
-├── server.php          # Server entry point (stdio transport)
+├── server.php          # Server entry point: Streamable HTTP (/mcp, /health) + STDIO
+├── public/
+│   └── index.php       # Web front controller (FrankenPHP / php -S), requires server.php
 ├── src/
 │   └── Tools.php       # MCP tools with #[McpTool] attributes
+├── tests/              # PHPUnit tests
 ├── composer.json       # Dependencies
 ├── mcpize.yaml         # MCPize deployment config
+├── Caddyfile           # FrankenPHP config (Docker), listens on $PORT
 └── Dockerfile          # Container build
 ```
 
@@ -17,6 +21,7 @@ PHP MCP server built with the official MCP PHP SDK.
 
 ```bash
 composer install        # Install dependencies
+composer start          # Run HTTP server on http://localhost:8080/mcp
 php server.php          # Run server (stdio)
 composer test           # Run tests
 ```
@@ -57,9 +62,11 @@ class Tools
 
 **Key points:**
 - Use `#[McpTool]` attribute to expose methods
-- PHPDoc `@param` and `@return` become tool schema
-- Method description becomes tool description
-- Supports: string, int, float, bool, array return types
+- Parameter types become the input schema; PHPDoc `@param` text becomes parameter descriptions
+- Docblock summary becomes the tool description
+- Add constraints with `#[Schema(enum: [...], minimum: 1, ...)]` on parameters (`Mcp\Capability\Attribute\Schema`)
+- Throw `Mcp\Exception\ToolCallException` for errors the model should see (`isError: true`); other exceptions become generic JSON-RPC errors
+- Supports: string, int, float, bool, array return types (arrays are JSON-encoded)
 
 ## Adding Resources
 
@@ -84,9 +91,12 @@ use Mcp\Capability\Attribute\McpPrompt;
 class Prompts
 {
     #[McpPrompt]
-    public function reviewCode(string $code): string
+    public function reviewCode(string $code): array
     {
-        return "Please review this code:\n\n```\n{$code}\n```";
+        // Prompts must return a list of messages (a plain string is rejected)
+        return [
+            ['role' => 'user', 'content' => "Please review this code:\n\n```\n{$code}\n```"],
+        ];
     }
 }
 ```
@@ -96,23 +106,29 @@ class Prompts
 The server automatically discovers all classes with MCP attributes in `src/`:
 
 ```php
-Server::make()
-    ->withDiscovery(__DIR__ . '/src', ['.'])
+Server::builder()
+    ->setServerInfo('my-mcp-server', '1.0.0')
+    ->setDiscovery(__DIR__, ['src'])
     ->build();
 ```
+
+Discovery requires `symfony/finder` (already in composer.json).
 
 ## Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DEBUG` | `0` | Enable debug output |
-| `FILE_LOG` | `0` | Enable file logging |
+| `DEBUG` | `0` | Log SDK debug output to stderr |
+| `MCP_ALLOWED_HOSTS` | localhost only | Allowed `Host`/`Origin` hosts (comma-separated), `*` disables DNS rebinding protection (Dockerfile sets `*`) |
 
 ## Testing with Inspector
 
 ```bash
-# Basic
+# STDIO
 npx @modelcontextprotocol/inspector php server.php
+
+# HTTP (after `composer start`)
+npx @modelcontextprotocol/inspector http://localhost:8080/mcp
 
 # With debug
 npx @modelcontextprotocol/inspector -e DEBUG=1 php server.php
@@ -129,5 +145,5 @@ mcpize deploy --yes
 1. **Type hints**: Always use strict types for parameters and returns
 2. **PHPDoc**: Write clear descriptions - they become tool docs for AI
 3. **Validation**: Validate inputs, return clear error messages
-4. **Stateless**: Tools should be stateless when possible
-5. **Async**: For I/O operations, consider async patterns
+4. **Stateless**: PHP keeps no memory between HTTP requests - persist state externally
+5. **No STDOUT**: Never `echo`/`var_dump` in handlers - it corrupts the STDIO protocol; log to stderr
