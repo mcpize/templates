@@ -85,7 +85,7 @@ const { userId, subscriptionId } = billing.getSubscriber();
 
 ```bash
 npm test                                  # Run unit tests
-npx @anthropic-ai/mcp-inspector          # Interactive MCP testing
+npx @modelcontextprotocol/inspector          # Interactive MCP testing
 ```
 
 Connect to `http://localhost:8080/mcp` to test tools interactively.

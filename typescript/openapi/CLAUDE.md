@@ -38,28 +38,20 @@ To regenerate from an updated OpenAPI spec:
 ```bash
 # Delete existing src/ and regenerate
 rm -rf src/
-npx openapi-mcp-generator@3.2.0 --input <spec-url> --output . --transport=streamable-http
+npx openapi-mcp-generator@4.1.0 --input <spec-url> --output . --transport=streamable-http
 ```
 
 ## Adding Custom Tools
 
-You can extend the generated server by adding tools in `src/index.ts`:
+The generated `src/index.ts` uses the low-level `Server` class (not `McpServer`),
+so `server.registerTool()` is not available. Tools live in `toolDefinitionMap`
+(JSON Schema `inputSchema`) and are served by the `ListToolsRequestSchema` /
+`CallToolRequestSchema` handlers:
 
-```typescript
-server.registerTool(
-  "custom-tool",
-  {
-    title: "Custom Tool",
-    description: "Your custom functionality",
-    inputSchema: {
-      param: z.string().describe("Parameter"),
-    },
-  },
-  async ({ param }) => ({
-    content: [{ type: "text", text: `Result: ${param}` }],
-  })
-);
-```
+- **Another API endpoint** — add it to the OpenAPI spec and regenerate.
+- **Custom (non-API) tool** — add its definition to the `ListToolsRequestSchema`
+  handler's result and branch on `request.params.name` at the top of the
+  `CallToolRequestSchema` handler before the `toolDefinitionMap` lookup.
 
 ## Environment Variables
 
@@ -71,7 +63,7 @@ server.registerTool(
 Use MCP Inspector to test your server:
 
 ```bash
-npx @anthropic-ai/mcp-inspector
+npx @modelcontextprotocol/inspector
 ```
 
 Connect to `http://localhost:8080/mcp` to test tools.
@@ -88,5 +80,5 @@ mcpize deploy --yes
 2. **Add custom tools at the end of index.ts** — easier to preserve during updates
 3. **Use environment variables** — never hardcode API keys or secrets
 4. **Test with MCP Inspector** — verify all endpoints work before deploying
-5. **Pin generator version** — use `openapi-mcp-generator@3.2.0` for consistency
+5. **Pin generator version** — use `openapi-mcp-generator@4.1.0` for consistency
 

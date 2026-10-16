@@ -15,22 +15,11 @@ Uses @modelcontextprotocol/sdk with Streamable HTTP transport.
 - Use ES modules (import/export)
 - Async/await for all handlers
 
-## MCP Tool Registration Pattern
-```typescript
-server.registerTool(
-  "tool-name",
-  {
-    title: "Title",
-    description: "Description",
-    inputSchema: { param: z.string() },
-    outputSchema: { result: z.string() },
-  },
-  async ({ param }) => ({
-    content: [{ type: "text", text: JSON.stringify(output) }],
-    structuredContent: output,
-  })
-);
-```
+## MCP Tool Pattern
+Generated src/index.ts uses the low-level `Server` (not `McpServer`), so there is no
+`server.registerTool()`. Tools are entries in `toolDefinitionMap` (JSON Schema
+inputSchema) served by the ListToolsRequestSchema / CallToolRequestSchema handlers.
+Add API endpoints by updating the OpenAPI spec and regenerating.
 
 ## Important
 - Always return both content and structuredContent
@@ -43,4 +32,4 @@ server.registerTool(
 
 ## Testing
 Run with: npm run dev
-Test with MCP Inspector: npx @anthropic-ai/mcp-inspector
+Test with MCP Inspector: npx @modelcontextprotocol/inspector

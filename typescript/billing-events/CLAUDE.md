@@ -62,14 +62,15 @@ Resources provide data that fills the context window:
 
 ```typescript
 server.registerResource(
+  "data",
   "resource://data",
   {
-    name: "Data Resource",
+    title: "Data Resource",
     description: "Provides static or dynamic data",
     mimeType: "application/json",
   },
-  async () => ({
-    contents: [{ uri: "resource://data", text: JSON.stringify(data) }],
+  async (uri) => ({
+    contents: [{ uri: uri.href, text: JSON.stringify(data) }],
   })
 );
 ```
@@ -107,7 +108,7 @@ The `mcpize.yaml` file controls deployment:
 Use MCP Inspector to test your server:
 
 ```bash
-npx @anthropic-ai/mcp-inspector
+npx @modelcontextprotocol/inspector
 ```
 
 Connect to `http://localhost:8080/mcp` to test tools and resources.

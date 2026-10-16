@@ -43,4 +43,4 @@ server.registerTool(
 
 ## Testing
 Run with: npm run dev
-Test with MCP Inspector: npx @anthropic-ai/mcp-inspector
+Test with MCP Inspector: npx @modelcontextprotocol/inspector

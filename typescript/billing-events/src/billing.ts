@@ -94,9 +94,7 @@ export class MCPizeBilling {
         subscriberId: req.headers["x-mcpize-user-id"] ?? null,
         subscriptionId: req.headers["x-mcpize-subscription-id"] ?? null,
       }, () => {
-        const originalEnd = res.end.bind(res);
-
-        res.end = ((...args: any[]) => {
+        const applyCharge = () => {
           const ctx = billingStorage.getStore();
           if (!res.headersSent && ctx?.pendingCharge) {
             res.setHeader(
@@ -104,6 +102,19 @@ export class MCPizeBilling {
               JSON.stringify(ctx.pendingCharge)
             );
           }
+        };
+
+        // The MCP SDK transport sends headers with an explicit writeHead() before
+        // end(), so the charge header must be added there — by end() it is too late.
+        const originalWriteHead = res.writeHead.bind(res);
+        res.writeHead = ((...args: any[]) => {
+          applyCharge();
+          return (originalWriteHead as any)(...args);
+        }) as typeof res.writeHead;
+
+        const originalEnd = res.end.bind(res);
+        res.end = ((...args: any[]) => {
+          applyCharge();
           return originalEnd(...args);
         }) as typeof res.end;
 

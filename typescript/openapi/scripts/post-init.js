@@ -35,9 +35,9 @@ console.log(`Generating MCP server from: ${input}`);
 
 try {
   // 1. Run openapi-mcp-generator into temp directory (pinned version)
-  console.log("Running openapi-mcp-generator@3.2.0...");
+  console.log("Running openapi-mcp-generator@4.1.0...");
   execSync(
-    `npx -y openapi-mcp-generator@3.2.0 --input "${input}" --output "${generatedDir}" --transport=streamable-http`,
+    `npx -y openapi-mcp-generator@4.1.0 --input "${input}" --output "${generatedDir}" --transport=streamable-http`,
     { stdio: "inherit" },
   );
 
@@ -64,10 +64,13 @@ try {
     const generatedPkg = JSON.parse(fs.readFileSync(generatedPkgPath, "utf-8"));
     const projectPkg = JSON.parse(fs.readFileSync(projectPkgPath, "utf-8"));
 
-    // Merge dependencies
+    // Merge dependencies, but keep the template's MCP SDK range — the generator
+    // emits an outdated one (^1.10.0) that would otherwise override it.
+    const sdkRange = projectPkg.dependencies?.["@modelcontextprotocol/sdk"];
     projectPkg.dependencies = {
       ...projectPkg.dependencies,
       ...generatedPkg.dependencies,
+      ...(sdkRange && { "@modelcontextprotocol/sdk": sdkRange }),
     };
 
     // Merge devDependencies
@@ -94,10 +97,11 @@ try {
   if (fs.existsSync(indexPath)) {
     let indexContent = fs.readFileSync(indexPath, "utf-8");
 
-    // Replace hardcoded port with env variable
+    // Default the port to 8080 (Cloud Run). Generator 3.x emits `(server, 3000)`,
+    // 4.x emits `(server, Number(process.env.PORT) || 3000)` — handle both.
     indexContent = indexContent.replace(
-      /setupStreamableHttpServer\(server,\s*\d+\)/g,
-      'setupStreamableHttpServer(server, parseInt(process.env.PORT || "8080"))',
+      /setupStreamableHttpServer\(server,[^;\n]*\);/g,
+      'setupStreamableHttpServer(server, parseInt(process.env.PORT || "8080"));',
     );
 
     // Inject /health endpoint for Docker HEALTHCHECK and Cloud Run probes
