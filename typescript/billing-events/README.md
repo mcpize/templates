@@ -57,12 +57,12 @@ Configure events in MCPize dashboard: **Monetize > Events**.
 
 ## Subscriber Identity
 
-MCPize gateway injects identity headers on every proxied request to your server:
+MCPize gateway injects identity headers on every authenticated request to your server:
 
 | Header | When Present | Use Case |
 |--------|-------------|----------|
-| `X-MCPize-User-ID` | Always (authenticated requests) | Per-user rate limiting, analytics, state |
-| `X-MCPize-Subscription-ID` | Paid subscriptions only | Tier-based access, billing reconciliation |
+| `X-MCPize-User-ID` | Authenticated requests only (absent for anonymous calls like x402) | Per-user rate limiting, analytics, state |
+| `X-MCPize-Subscription-ID` | Only when the request comes with a subscription (may be absent) | Tier-based access, billing reconciliation |
 
 **Pattern A — Express middleware** (rate limiting, logging):
 

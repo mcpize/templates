@@ -30,6 +30,16 @@ mcpize init my-api --template openapi --from-url https://api.example.com/openapi
 mcpize init my-api --template python/openapi --from-file ./openapi.yaml
 ```
 
+## Knowing who's calling
+
+On HTTP servers, every authenticated request from the MCPize gateway carries `X-MCPize-User-ID`, a stable ID for the signed-in user. It's the same across sessions and MCP clients, so key per-user state, rate limits and analytics on it. Anonymous calls (like x402 pay-per-call) don't have it, so handle the missing header. Don't use `Authorization` for this: on MCPize hosting it holds the gateway's token, which is the same for everyone.
+
+```typescript
+const userId = req.headers["x-mcpize-user-id"]; // undefined for anonymous calls
+```
+
+Full list of headers: [request headers reference](https://github.com/mcpize/cli/blob/main/docs/request-headers.md).
+
 ## Template Structure
 
 Each template lives at `<runtime>/<name>/` and should include:
