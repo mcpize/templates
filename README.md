@@ -62,7 +62,7 @@ PHP template support ended on December 19, 2026. A frozen copy remains for older
 
 ## Contributing
 
-Each active path contains a `template.config.json`, `mcpize.yaml`, Dockerfile, dependency lock, documentation and tests. Test from a separate directory with `MCPIZE_TEMPLATES_DIR` pointing to the absolute path of this checkout. Only commit source files and safe sample settings. The repository test workflow creates projects with the published CLI and runs their checks. Run `python3 scripts/check-template.py` from this checkout for all eight templates, or append one path such as `typescript/default`. The full suite uses Node.js 22.20+, a global MCPize CLI, Python 3.13 and uv. It installs dependencies into temporary projects and exercises HTTP on loopback.
+Each active path contains a `template.config.json`, `mcpize.yaml`, Dockerfile, dependency lock, documentation and tests. Test from a separate directory with `MCPIZE_TEMPLATES_DIR` pointing to the absolute path of this checkout. Only commit source files and safe sample settings. The repository test workflow creates each project with CLI 1.3.0 and 1.4.0. It tests HTTP discovery and legacy initialization on both. Run `python3 scripts/check-template.py` from this checkout for all eight templates, or append one path such as `typescript/default`. The full suite uses Node.js 22.20+, a global MCPize CLI, Python 3.13 and uv. It installs dependencies into temporary projects and exercises HTTP on loopback.
 
 ## License
 
