@@ -1,0 +1,7 @@
+version: 1
+runtime: container
+description: Send one synthetic clock.tick event to your own ChatGPT task.
+build:
+  dockerfile: Dockerfile
+startCommand:
+  type: http

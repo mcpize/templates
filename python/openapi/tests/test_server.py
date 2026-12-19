@@ -118,3 +118,13 @@ def test_requires_base_url(monkeypatch: pytest.MonkeyPatch):
 
     with pytest.raises(RuntimeError, match="No API base URL"):
         create_mcp_server(spec)
+
+
+def test_unavailable_spec_url_is_private(monkeypatch: pytest.MonkeyPatch, caplog):
+    def fail(url, **_kwargs):
+        raise httpx2.RequestError(url)
+
+    monkeypatch.setattr("server.main.OPENAPI_URL", "https://example.test?token=demo-key")
+    monkeypatch.setattr(httpx2, "get", fail)
+    assert "paths" in load_spec()
+    assert "demo-key" not in caplog.text

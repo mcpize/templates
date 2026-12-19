@@ -20,7 +20,7 @@ RUN uv sync --frozen --no-dev
 # Run as non-root user
 USER nobody
 
-ENV PORT=8080
+ENV HOST=0.0.0.0 PORT=8080
 ENV PYTHONUNBUFFERED=1
 ENV LOG_LEVEL=INFO
 # Skip FastMCP's PyPI version check at startup

@@ -1,0 +1,15 @@
+{
+  "name": "chatgpt-webhook-clock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Send one synthetic MCP event to a ChatGPT task via the MCPize gateway",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.mjs",
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

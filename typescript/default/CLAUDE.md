@@ -1,130 +1,44 @@
-# MCP Server Development Guide
+# Develop this MCPize server
 
-This is an MCP (Model Context Protocol) server template for MCPize hosting platform.
+Use Node.js 22.12+ and TypeScript in strict mode with ES modules. This project uses [TypeScript MCP SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/), the Node adapter and Express.
 
-## Project Structure
+## Files
 
-```
-├── src/
-│   ├── index.ts      # Main server entry point
-│   └── tools.ts      # Pure tool functions (testable)
-├── tests/
-│   └── tools.test.ts # Tool unit tests
-├── package.json      # Dependencies and scripts
-├── tsconfig.json     # TypeScript configuration
-├── mcpize.yaml       # MCPize deployment manifest
-└── Dockerfile        # Container build instructions
-```
+- `src/index.ts` starts the HTTP listener and handles shutdown.
+- `src/server.ts` contains the shared tool factory, `/health` and `/mcp`.
+- `src/tools.ts` holds pure tool functions. Test changes in `tests/tools.test.ts`.
+- `tests/http.test.ts` checks JSON over real loopback HTTP across protocol generations.
+- `package.json` supplies the advertised server name and version.
+- `mcpize.yaml` describes the entry point, build and HTTP command. Keep it aligned with the Dockerfile.
 
-## Development Commands
+## Add a tool
 
-```bash
-npm install          # Install dependencies
-npm run dev          # Run in development mode with hot reload
-npm test             # Run tests with vitest
-npm run build        # Compile TypeScript to JavaScript
-npm start            # Run compiled server
-```
-
-## MCP SDK Usage
-
-This server uses `@modelcontextprotocol/sdk` with Streamable HTTP transport.
-
-### Registering Tools
+Register it inside `createMcpServer`. Use `z.object` schemas and return both forms of the same output.
 
 ```typescript
 server.registerTool(
-  "tool-name",
+  "count-words",
   {
-    title: "Human-readable title",
-    description: "What this tool does",
-    inputSchema: {
-      param: z.string().describe("Parameter description"),
-    },
-    outputSchema: {
-      result: z.string(),
-    },
+    description: "Count whitespace-separated words in a piece of text.",
+    inputSchema: z.object({ text: z.string().describe("Text to count") }),
+    outputSchema: z.object({ count: z.number().int() }),
   },
-  async ({ param }) => {
-    const output = { result: "computed value" };
+  ({ text }) => {
+    const output = { count: text.trim() ? text.trim().split(/\s+/).length : 0 };
     return {
       content: [{ type: "text", text: JSON.stringify(output) }],
       structuredContent: output,
     };
-  }
-);
-```
-
-### Registering Resources
-
-Resources provide data that fills the context window:
-
-```typescript
-server.registerResource(
-  "data",
-  "resource://data",
-  {
-    title: "Data Resource",
-    description: "Provides static or dynamic data",
-    mimeType: "application/json",
   },
-  async (uri) => ({
-    contents: [{ uri: uri.href, text: JSON.stringify(data) }],
-  })
 );
 ```
 
-### Registering Prompts
+Keep a fresh server per request. Let `isLegacyRequest` classify traffic. Existing clients require the JSON transport for `initialize` and subsequent calls. Modern requests use the SDK's header and metadata validation. Add tests for both paths and update the expected tool list when adding a tool.
 
-```typescript
-server.registerPrompt(
-  "prompt-name",
-  { description: "Prompt description" },
-  async () => ({
-    messages: [{ role: "user", content: { type: "text", text: "..." } }],
-  })
-);
-```
+## Verify
 
-## MCPize Configuration
+Run `npm ci`, `npm test` and `npm run build`. Use `npm run dev` for hot reload or `npm start` after compilation. In a separate terminal, use `npm run test:smoke` to check a running local server. The default endpoint is `http://127.0.0.1:8080/mcp`.
 
-The `mcpize.yaml` file controls deployment:
+## Configuration and deployment
 
-- `runtime`: Server runtime (typescript, python, php)
-- `entry`: Main source file
-- `build.install`: Install command
-- `build.command`: Build command
-- `startCommand.type`: Transport type (http)
-- `configSchema.source`: Where to extract config schema from
-
-## Environment Variables
-
-- `PORT`: Server port (default: 8080, set by MCPize)
-- Add custom env vars in MCPize dashboard
-
-## Testing
-
-Use MCP Inspector to test your server:
-
-```bash
-npx @modelcontextprotocol/inspector
-```
-
-Connect to `http://localhost:8080/mcp` to test tools and resources.
-
-## Deployment
-
-Deploy using MCPize CLI:
-
-```bash
-mcpize deploy
-```
-
-## Best Practices
-
-1. **Tools vs Resources**: Use tools for actions, resources for data
-2. **Error Handling**: Always handle errors gracefully in tool handlers
-3. **Structured Output**: Return both `content` and `structuredContent`
-4. **Descriptions**: Write clear descriptions for all tools and parameters
-5. **Validation**: Use Zod schemas for input validation
-6. **Environment Variables**: Use `process.env` for configuration, never hardcode secrets
+Keep secrets out of source, tests, logs and chat. Use synthetic data for tests. Never log tool arguments, response bodies, credentials or subscriber IDs. Use `process.env` for configuration. Retain the local Host and Origin checks. In production the service must sit behind the authenticated gateway. Before deploying, verify the linked server and Git remote. Obtain the owner's decision before changing visibility or prices.

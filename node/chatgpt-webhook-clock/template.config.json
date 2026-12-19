@@ -1,0 +1,4 @@
+{
+  "name": "chatgpt-webhook-clock",
+  "description": "ChatGPT task triggered by a signed MCP webhook on paid MCPize hosting"
+}

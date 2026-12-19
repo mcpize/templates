@@ -1,0 +1,10 @@
+version: 1
+runtime: python
+entry: src/server.py
+
+build:
+  install: uv sync --frozen --no-dev
+
+startCommand:
+  type: http
+  command: .venv/bin/python src/server.py

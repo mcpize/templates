@@ -1,6 +1,6 @@
 # MCP Server Development Guide
 
-Python MCP server built with FastMCP 4 (`fastmcp>=4.1,<5`) using src-layout.
+Python MCP server built with FastMCP 4 (`fastmcp>=4.2.10,<5`) using src-layout.
 
 ## Renaming the Project
 
@@ -164,7 +164,7 @@ mcpize deploy
 1. **Pure functions**: Define tools in tools.py without FastMCP decorators
 2. **Return strings**: Use `dict[str, str]` — convert numbers with `str()`
 3. **Async for I/O**: HTTP calls, database queries, file operations
-4. **Logging**: Use `logger.info("msg %s", val)` not f-strings
+4. Keep URLs, tool arguments, user identifiers, secrets and responses out of logs.
 5. **Docstrings**: Google-style, they become tool descriptions for LLM
 6. **Testing**: One test class per tool, test edge cases
 7. **Config**: Always use `getenv()` with sensible defaults

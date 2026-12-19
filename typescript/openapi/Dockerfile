@@ -31,11 +31,11 @@ RUN npm ci --omit=dev --ignore-scripts
 USER node
 
 # Cloud Run requires PORT 8080
-ENV PORT=8080
+ENV HOST=0.0.0.0 PORT=8080
 EXPOSE 8080
 
 # Health check for Cloud Run
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+    CMD wget -q --spider "http://127.0.0.1:${PORT}/health" || exit 1
 
-CMD ["node", "dist/index.js", "--transport=streamable-http"]
+CMD ["node", "dist/index.js"]

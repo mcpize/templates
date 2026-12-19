@@ -4,7 +4,7 @@
 Python MCP server generated from OpenAPI specification using FastMCP 4 with src-layout.
 
 ## Structure
-- src/server/main.py: FastMCP.from_openapi() entry point, middleware, health endpoint
+- src/server/main.py: FastMCP.from_openapi() entry point, stateless HTTP, health endpoint
 - tests/test_server.py: in-memory Client tests via create_mcp_server(spec, mock_client)
 - openapi.json: OpenAPI specification (downloaded at init)
 - mcpize.yaml: MCPize deployment config
@@ -12,7 +12,7 @@ Python MCP server generated from OpenAPI specification using FastMCP 4 with src-
 ## Code Style
 - Python 3.13 with modern type hints
 - Google-style docstrings (Args/Returns)
-- Logging: logger.info("message %s", value) — lazy evaluation
+- Keep URLs, tool arguments, user identifiers, secrets and responses out of logs.
 - Use async def for I/O (httpx2, databases, files)
 
 ## How It Works
@@ -40,5 +40,5 @@ uv run pytest                    # In-memory tests (httpx2.MockTransport, no net
 ## Important
 - Server: http://localhost:8080/mcp
 - Health: http://localhost:8080/health
-- Config: OPENAPI_URL, API_BASE_URL, PORT, LOG_LEVEL, ENV
+- Config: OPENAPI_URL, API_BASE_URL, PORT, LOG_LEVEL, HOST
 - Spec priority: OPENAPI_URL > local openapi.json

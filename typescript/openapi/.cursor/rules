@@ -1,40 +1,8 @@
-# MCP Server Development Rules
+# TypeScript OpenAPI server
 
-## Project Context
-This is an MCP (Model Context Protocol) server for MCPize hosting platform.
-Uses @modelcontextprotocol/sdk with Streamable HTTP transport.
+Use Node.js 22.19+, strict TypeScript and ES modules. The generator provides JSON Schema tools and the SDK v2 Server factory in src/index.ts. The stateless generator adapter in src/streamable-http.ts creates a new server per request for both modern discovery and legacy clients.
 
-## Key Files
-- src/index.ts: Generated tools + createServer() factory
-- src/streamable-http.ts: Stateless HTTP transport (/mcp, /health), written by post-init
-- mcpize.yaml: Deployment manifest
-- Dockerfile: Container configuration
-
-## Code Style
-- Use TypeScript with strict mode
-- Use Zod for schema validation
-- Use ES modules (import/export)
-- Async/await for all handlers
-
-## MCP Tool Pattern
-Generated src/index.ts uses the low-level `Server` (not `McpServer`), so there is no
-`server.registerTool()`. Tools are entries in `toolDefinitionMap` (JSON Schema
-inputSchema) served by the ListToolsRequestSchema / CallToolRequestSchema handlers,
-registered inside `createServer()` — a fresh Server is built for every request
-(stateless Streamable HTTP; never reuse one Server across transports).
-Add API endpoints by updating the OpenAPI spec and regenerating with
-`MCPIZE_INIT_FROM_URL=<spec> node scripts/post-init.js` (not the raw generator).
-
-## Important
-- Tool names come from OpenAPI operationIds; inputSchema is JSON Schema
-  (validated at call time via json-schema-to-zod, zod 3)
-- Handle errors gracefully in handlers (return error text, don't throw)
-- Regeneration replaces src/ — custom edits there are lost
-- Server runs on PORT env var (default 8080)
-- Health endpoint at /health
-- MCP endpoint at /mcp
-
-## Testing
-Run with: npm run dev
-Smoke test (server running): npm run test:smoke
-Test with MCP Inspector: npx @modelcontextprotocol/inspector
+- Keep generated and local changes separate. Regenerate from a trusted single-file document in a fresh directory, then review the diff.
+- Review upstream URLs, operations and credentials. Use secrets for credentials. Keep private data, URLs and errors containing request details out of logs.
+- Run npm test and npm run build. Start npm start, then run npm run test:smoke in another terminal. Use a mock API for calls that can mutate data.
+- The local listener exposes /mcp and /health on port 8080. Confirm the target and publication settings before deploying.

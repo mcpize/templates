@@ -1,0 +1,4 @@
+{
+  "name": "events",
+  "description": "Python MCP Events server with polling and a resumable clock"
+}

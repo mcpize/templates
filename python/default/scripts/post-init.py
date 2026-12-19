@@ -9,16 +9,22 @@ Environment variables (set by mcpize init):
 - MCPIZE_PROJECT_NAME: Project name (basename of target dir)
 """
 
+import keyword
 import os
-import shutil
-import subprocess
+import re
+import sys
 from pathlib import Path
 
 TEMPLATE_HYPHEN = "my-mcp-server"
 TEMPLATE_UNDERSCORE = "my_mcp_server"
 
 project_dir = Path(os.environ.get("MCPIZE_PROJECT_DIR", "."))
-project_name = os.environ.get("MCPIZE_PROJECT_NAME", TEMPLATE_HYPHEN)
+if not project_dir.is_absolute():
+    # CLI 1.3.0 already changed cwd to the relative --dir.
+    project_dir = Path.cwd()
+project_name = re.sub(
+    r"[-_.]+", "-", os.environ.get("MCPIZE_PROJECT_NAME", TEMPLATE_HYPHEN).lower()
+)
 
 # Derive underscore variant: my-cool-project -> my_cool_project
 pkg_underscore = project_name.replace("-", "_")
@@ -38,26 +44,20 @@ def replace_in_file(file_path: Path, replacements: list[tuple[str, str]]) -> boo
     return False
 
 
-def relock() -> None:
-    """Refresh uv.lock after the rename so `uv sync --frozen` keeps working."""
-    hint = f"run `uv lock` in {project_dir} before `uv sync --frozen` or `mcpize deploy`"
-    uv = shutil.which("uv")
-    if uv is None:
-        print(f"  Warning: uv not found, uv.lock still has the old name; install uv and {hint}")
-        return
-    result = subprocess.run(
-        [uv, "lock", "--quiet"], cwd=project_dir, capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        print(f"  Warning: `uv lock` failed: {result.stderr.strip()}")
-        print(f"  To fix: {hint}")
-        return
-    print("  Updated uv.lock")
-
-
 def main():
     if project_name == TEMPLATE_HYPHEN:
         return
+
+    if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", project_name) or keyword.iskeyword(
+        pkg_underscore
+    ):
+        raise SystemExit("Use a Python project name starting with a letter, e.g. my-server.")
+
+    lock = project_dir / "uv.lock"
+    if pkg_underscore in getattr(sys, "stdlib_module_names", ()) or (
+        lock.exists() and f'name = "{project_name}"' in lock.read_text().splitlines()
+    ):
+        raise SystemExit("Choose a project name distinct from Python modules and dependencies.")
 
     print(f"Renaming project: {TEMPLATE_HYPHEN} -> {project_name}")
 
@@ -72,12 +72,16 @@ def main():
     old_src = project_dir / "src" / TEMPLATE_UNDERSCORE
     new_src = project_dir / "src" / pkg_underscore
     if old_src.exists() and old_src != new_src:
-        shutil.move(str(old_src), str(new_src))
+        if new_src.exists():
+            raise SystemExit("The target package exists. Generate in a new directory.")
+        old_src.rename(new_src)
         print(f"  Renamed src/{TEMPLATE_UNDERSCORE}/ -> src/{pkg_underscore}/")
 
     # 2. Update file contents
     files_to_update = [
         "pyproject.toml",
+        # Only the editable project changes. Keep the resolved dependencies.
+        "uv.lock",
         "mcpize.yaml",
         "Dockerfile",
         "Makefile",
@@ -94,9 +98,6 @@ def main():
         file_path = project_dir / rel_path
         if replace_in_file(file_path, replacements):
             print(f"  Updated {rel_path}")
-
-    # 3. Regenerate lock file after pyproject.toml name change
-    relock()
 
     print(f"Done! Project renamed to {project_name}")
 

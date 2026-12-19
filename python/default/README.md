@@ -9,40 +9,20 @@ MCP server built with [FastMCP 4](https://gofastmcp.com) for [MCPize](https://mc
 - Python 3.11+
 - [uv](https://docs.astral.sh/uv/)
 
-## Quick Start
+## Quick start
+
+Create a project with the [MCPize CLI](https://github.com/mcpize/cli). Choose a fresh directory outside other MCPize projects and Git repositories. Use a project name beginning with a letter, such as `greeting-api`. The CLI renames the Python package and updates the lockfile during creation.
 
 ```bash
-make dev        # Install all dependencies
-make run        # Start server
+mcpize init greeting-api --template python
+cd greeting-api
+uv run --frozen pytest
+uv run --frozen greeting-api
 ```
 
-Server runs at `http://localhost:8080/mcp`
+In an existing generated project, use `make dev` to install dependencies and `make run` to start the server. It serves Streamable HTTP at `http://127.0.0.1:8080/mcp` and health checks at `/health`. The default server supports modern discovery and the legacy initialize handshake. For polling, see the [Python Events template](https://github.com/mcpize/templates/tree/main/python/events).
 
-## Rename Your Project
-
-Replace `my_mcp_server` / `my-mcp-server` with your project name in these files:
-
-```bash
-# 1. Rename the package directory
-mv src/my_mcp_server src/your_project_name
-
-# 2. Update all references (replace your_project_name / your-project-name)
-```
-
-| File | What to change |
-|------|---------------|
-| `pyproject.toml` | `name`, `[project.scripts]`, `[tool.hatch.build.targets.wheel]` |
-| `mcpize.yaml` | `entry` path, `startCommand.command` module path |
-| `Dockerfile` | `CMD` module path |
-| `Makefile` | `uv run` script name in `run` target |
-| `src/*/server.py` | `FastMCP("your-project-name", ...)` |
-| `src/*/__init__.py` | `version("your-project-name")` |
-| `tests/test_tools.py` | `from your_project_name.tools import ...` |
-| `tests/test_server.py` | `from your_project_name...` imports, server name |
-
-Then run `uv lock` so `uv sync --frozen` (used by the Dockerfile and `mcpize.yaml`) picks up the new name. `mcpize init` does all of this for you.
-
-> **Important**: The directory name uses underscores (`your_project_name`), while the package name in pyproject.toml uses hyphens (`your-project-name`). Both `mcpize.yaml` entry and Dockerfile CMD must match the directory name.
+Set `PORT` or `HOST` to customize the listener. Docker and Cloud Run bind to all interfaces. Keep secrets out of source, logs and environment examples. Use a mock API to test tools before connecting private data.
 
 ## Development
 
@@ -69,7 +49,10 @@ npx @modelcontextprotocol/inspector   # Then connect to http://localhost:8080/mc
 
 ## Deploy
 
+Verify the project and any Git association before deployment. Copy the gateway URL printed by the CLI.
+
 ```bash
+mcpize login
 mcpize deploy
 ```
 
@@ -78,7 +61,8 @@ mcpize deploy
 ```
 ├── src/my_mcp_server/
 │   ├── __init__.py
-│   ├── server.py       # MCP server and tools
+│   ├── tools.py        # Tool functions
+│   ├── server.py       # MCP server and health endpoint
 │   └── py.typed        # PEP 561 marker
 ├── tests/
 │   ├── test_tools.py

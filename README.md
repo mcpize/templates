@@ -1,64 +1,68 @@
-# MCPize Templates
+# MCPize templates
 
-Project templates for [MCPize CLI](https://github.com/mcpize/cli).
-
-## Available Templates
-
-| Template | Description |
-|----------|-------------|
-| `typescript/default` | TypeScript MCP server with `@modelcontextprotocol/sdk` (recommended) |
-| `typescript/billing-events` | TypeScript MCP server with event billing |
-| `typescript/openapi` | Generate a TypeScript MCP server from an OpenAPI spec |
-| `python/default` | Python MCP server with FastMCP |
-| `python/openapi` | Generate a Python MCP server from an OpenAPI spec using FastMCP |
-| `php/default` | PHP MCP server with the official PHP SDK |
-
-## Usage
+Create a project with the [MCPize CLI](https://github.com/mcpize/cli). Use Node.js 22.19 or later for the full TypeScript collection. For Python templates, install Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-# Install CLI
 npm install -g mcpize
-
-# Create from template (runtime/name; "typescript" = "typescript/default")
 mcpize init my-server --template typescript
-mcpize init my-server --template typescript/billing-events
-mcpize init my-server --template python
-mcpize init my-server --template php
-
-# OpenAPI templates ("openapi" = "typescript/openapi")
-mcpize init my-api --template openapi --from-url https://api.example.com/openapi.json
-mcpize init my-api --template python/openapi --from-file ./openapi.yaml
+cd my-server
+npm test
+mcpize dev
 ```
 
-## Knowing who's calling
+Open a new project **outside existing Git repositories**. Before deploying, check the project and any Git remote so the CLI targets the right server.
 
-On HTTP servers, every authenticated request from the MCPize gateway carries `X-MCPize-User-ID`, a stable ID for the signed-in user. It's the same across sessions and MCP clients, so key per-user state, rate limits and analytics on it. Anonymous calls (like x402 pay-per-call) don't have it, so handle the missing header. Don't use `Authorization` for this: on MCPize hosting it holds the gateway's token, which is the same for everyone.
+## Choose a starting point
 
-```typescript
-const userId = req.headers["x-mcpize-user-id"]; // undefined for anonymous calls
+| Template | What you get |
+|---|---|
+| [typescript/default](typescript/default) | TypeScript SDK v2 with ordinary tools for modern and legacy clients |
+| [python/default](python/default) | A FastMCP server with tests and a Python package named after your project |
+| [typescript/openapi](typescript/openapi) | Generate TypeScript tools from an OpenAPI document |
+| [python/openapi](python/openapi) | Wrap an OpenAPI service with FastMCP |
+| [typescript/billing-events](typescript/billing-events) | Charge for a successful operation using MCPize custom billing |
+| [typescript/events](typescript/events) | Poll a replayable clock using the TypeScript SDK |
+| [python/events](python/events) | Poll the same clock with FastMCP, including a test client |
+| [node/chatgpt-webhook-clock](node/chatgpt-webhook-clock) | Trigger a ChatGPT task with a signed webhook |
+
+These are the public template paths used by `mcpize init`. Short names `typescript` and `python` select the respective defaults. `openapi` selects `typescript/openapi`. Create a fresh directory for each project.
+
+```bash
+mcpize init my-api --template openapi --from-file ./openapi.yaml
+mcpize init other-api --template python/openapi --from-url https://api.example.com/openapi.json
 ```
 
-Full list of headers: [request headers reference](https://github.com/mcpize/cli/blob/main/docs/request-headers.md).
+Supply one document per OpenAPI project. Use a sanitized local file for private specifications. Never put credentials in the URL or in committed examples.
 
-## Template Structure
+## Deliver an event
 
-Each template lives at `<runtime>/<name>/` and should include:
+Choose a single example. Use the README in the generated directory to run it.
 
+```bash
+mcpize init poll-ts --template typescript/events
+mcpize init poll-py --template python/events
+mcpize init task-clock --template node/chatgpt-webhook-clock
 ```
-runtime/template-name/
-├── src/                  # Source code
-├── Dockerfile            # Container build
-├── mcpize.yaml           # MCPize configuration (runtime, build, startCommand)
-├── package.json          # Dependencies: package.json (Node.js), pyproject.toml + uv.lock (Python), composer.json (PHP)
-├── template.config.json  # Optional: description, postInit script, CLI options
-└── CLAUDE.md             # AI assistant instructions (optional)
-```
+
+**Poll.** A client checks for changes and saves a cursor. To check delivery and replay locally, start either polling clock on port 8080. In another terminal run `uv run --frozen python scripts/check_clock.py` from the generated Python polling project.
+
+**ChatGPT Webhooks.** The server delivers a signed event when you explicitly call `emit_test_tick`. Run `npm test` in the clock project, then follow the [ChatGPT setup guide](https://mcpize.com/docs/mcp-events). CLI 1.4+ supports `mcpize dev --events` for local discovery. Discovery creates no subscriptions.
+
+**Hosting.** MCPize enables Events on compatible native Streamable HTTP servers with Starter, Pro or Team hosting. Clients must authenticate. Free hosting keeps ordinary tools available. [Quotas](https://mcpize.com/docs/mcp-events#limits) apply across your account. The gateway does not relay Push streams.
+
+**Billing events** record charges. They do not subscribe a client to MCP Events.
+
+## Identify callers
+
+On a private origin that accepts traffic only from MCPize, use `X-MCPize-User-ID` to partition per-user state. Reject anonymous calls for private operations. On a directly accessible origin anyone can supply this header. The hosted `Authorization` header identifies the gateway. See the [request header reference](https://github.com/mcpize/cli/blob/main/docs/request-headers.md).
+
+## Compatibility
+
+PHP template support ended on December 19, 2026. A frozen copy remains for older CLI versions. Existing deployments do not need to migrate. Use TypeScript or Python for new templates.
 
 ## Contributing
 
-1. Create a new folder under the runtime directory (e.g., `typescript/my-template`)
-2. Add required files (Dockerfile, mcpize.yaml, source code)
-3. Submit a pull request
+Each active path contains a `template.config.json`, `mcpize.yaml`, Dockerfile, dependency lock, documentation and tests. Test from a separate directory with `MCPIZE_TEMPLATES_DIR` pointing to the absolute path of this checkout. Only commit source files and safe sample settings. The repository test workflow creates projects with the published CLI and runs their checks. Run `python3 scripts/check-template.py` from this checkout for all eight templates, or append one path such as `typescript/default`. The full suite uses Node.js 22.20+, a global MCPize CLI, Python 3.13 and uv. It installs dependencies into temporary projects and exercises HTTP on loopback.
 
 ## License
 

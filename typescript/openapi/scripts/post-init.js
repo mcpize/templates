@@ -1,300 +1,149 @@
 #!/usr/bin/env node
-
-/**
- * Post-init script for OpenAPI template
- *
- * Environment variables (from mcpize init options):
- * - MCPIZE_INIT_FROM_URL: OpenAPI spec URL
- * - MCPIZE_INIT_FROM_FILE: Local OpenAPI spec file path
- * - MCPIZE_PROJECT_DIR: Target project directory
- * - MCPIZE_PROJECT_NAME: Project name
- *
- * openapi-mcp-generator 4.1.0 emits a Hono + fetch-to-node transport that is
- * broken with @modelcontextprotocol/sdk >= 1.26: it reads the body with
- * c.req.json() and then hands the already-consumed stream to the SDK
- * ("ReadableStream is locked"), and it connects ONE module-level Server to
- * every transport ("Already connected to a transport"). So we keep the
- * generated tools (src/index.ts) but turn the Server into a per-request
- * factory and replace src/streamable-http.ts with a stateless Express
- * transport that follows the SDK docs (simpleStatelessStreamableHttp.ts).
- */
-
-import { execSync } from "node:child_process";
+// Code generation is isolated from the target project's dependencies and source.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const GENERATOR = "openapi-mcp-generator@4.1.0";
-
-// Deps used only by the generated Hono transport we replace below.
-const TRANSPORT_ONLY_DEPS = [
-  "hono",
-  "@hono/node-server",
-  "fetch-to-node",
-  "uuid",
-  "@types/uuid",
-  "shx",
-];
-
-const projectDir = process.env.MCPIZE_PROJECT_DIR || process.cwd();
-const projectName = process.env.MCPIZE_PROJECT_NAME || "my-openapi-mcp";
+// CLI 1.3.0 runs here with cwd already set to the possibly relative --dir.
+const dir = process.env.MCPIZE_PROJECT_DIR || "";
+const root = path.isAbsolute(dir) ? dir : process.cwd();
+const scripts = path.dirname(fileURLToPath(import.meta.url));
 const fromUrl = process.env.MCPIZE_INIT_FROM_URL;
 const fromFile = process.env.MCPIZE_INIT_FROM_FILE;
+const target = path.join(root, "src");
+const maxBytes = 16 * 1024 * 1024;
 
-// Determine input source
-const input = fromUrl || fromFile;
+// Keep raw network errors, input URLs, generation logs and document excerpts private.
+class SetupError extends Error {}
 
-if (!input) {
-  console.log("No OpenAPI spec provided. Skipping generation.");
-  console.log("You can generate later with:");
-  console.log("  mcpize init . --template openapi --from-url <url>");
-  process.exit(0);
+function checkUrl(value, download = false) {
+  const url = new URL(value);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.hash || (!download && url.search) || /\s/.test(value)) {
+    throw new SetupError("Use HTTP(S) URLs without credentials. Keep query strings out of server URLs.");
+  }
+  return url;
 }
 
-const generatedDir = path.join(projectDir, ".generated");
-
-console.log(`Generating MCP server from: ${input}`);
-
-try {
-  // 1. Run openapi-mcp-generator into temp directory (pinned version)
-  console.log(`Running ${GENERATOR}...`);
-  execSync(
-    `npx -y ${GENERATOR} --input "${input}" --output "${generatedDir}" --transport=streamable-http`,
-    { stdio: "inherit" },
-  );
-
-  // 2. Copy src/ from generated to project
-  const generatedSrc = path.join(generatedDir, "src");
-  const projectSrc = path.join(projectDir, "src");
-
-  if (!fs.existsSync(generatedSrc)) {
-    throw new Error("Generator produced no src/ directory");
-  }
-  if (fs.existsSync(projectSrc)) {
-    fs.rmSync(projectSrc, { recursive: true });
-  }
-  copyDir(generatedSrc, projectSrc);
-  console.log("Copied generated source files.");
-
-  // 3. Merge dependencies from generated package.json. The template's ranges
-  // win (MCP SDK, zod, express, @types/node, typescript): the generator pins
-  // outdated ones (e.g. sdk ^1.10.0, typescript ^5.8.3). Transport-only deps
-  // are dropped because we replace that file.
-  const generatedPkgPath = path.join(generatedDir, "package.json");
-  const projectPkgPath = path.join(projectDir, "package.json");
-
-  if (fs.existsSync(generatedPkgPath) && fs.existsSync(projectPkgPath)) {
-    const generatedPkg = JSON.parse(fs.readFileSync(generatedPkgPath, "utf-8"));
-    const projectPkg = JSON.parse(fs.readFileSync(projectPkgPath, "utf-8"));
-
-    projectPkg.dependencies = {
-      ...withoutTransportDeps(generatedPkg.dependencies),
-      ...projectPkg.dependencies,
-    };
-    projectPkg.devDependencies = {
-      ...withoutTransportDeps(generatedPkg.devDependencies),
-      ...projectPkg.devDependencies,
-    };
-
-    // Take description from generated if not set
-    if (
-      !projectPkg.description ||
-      projectPkg.description === "MCP server generated from OpenAPI spec"
-    ) {
-      projectPkg.description =
-        generatedPkg.description || `MCP Server for ${projectName}`;
+async function readSpec() {
+  if (fromFile) {
+    const stat = fs.statSync(fromFile);
+    if (!stat.isFile() || stat.size > maxBytes) {
+      throw new SetupError("Provide a regular OpenAPI file up to 16 MiB.");
     }
-
-    fs.writeFileSync(projectPkgPath, JSON.stringify(projectPkg, null, 2) + "\n");
-    console.log("Merged dependencies into package.json.");
+    return fs.readFileSync(fromFile, "utf8");
   }
-
-  // 4. Turn the module-level Server into a per-request factory and point
-  // main() at our transport (PORT default 8080 for Cloud Run).
-  const indexPath = path.join(projectSrc, "index.ts");
-  fs.writeFileSync(indexPath, patchIndex(fs.readFileSync(indexPath, "utf-8")));
-  console.log("Patched src/index.ts (per-request server factory, PORT 8080).");
-
-  // 5. Replace the generated Hono transport with a stateless Express one.
-  fs.writeFileSync(path.join(projectSrc, "streamable-http.ts"), transportSource());
-  console.log("Wrote src/streamable-http.ts (stateless Streamable HTTP + /health).");
-
-  // 6. Clean up generated directory
-  fs.rmSync(generatedDir, { recursive: true });
-  console.log("Cleaned up temporary files.");
-
-  console.log("\nOpenAPI MCP server generated successfully!");
-} catch (error) {
-  console.error("Failed to generate MCP server:", error.message);
-
-  // Clean up on failure
-  if (fs.existsSync(generatedDir)) {
-    fs.rmSync(generatedDir, { recursive: true });
+  const response = await fetch(checkUrl(fromUrl, true), { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok || !response.body) {
+    throw new SetupError("Cannot download OpenAPI document (HTTP " + response.status + ").");
   }
-
-  process.exit(1);
-}
-
-function withoutTransportDeps(deps = {}) {
-  return Object.fromEntries(
-    Object.entries(deps).filter(([name]) => !TRANSPORT_ONLY_DEPS.includes(name)),
-  );
-}
-
-/**
- * Rewrite generated src/index.ts:
- *   const server = new Server(...);            -> removed
- *   server.setRequestHandler(ListTools...)      \
- *   server.setRequestHandler(CallTool...)       / -> export function createServer()
- *   setupStreamableHttpServer(server, <port>)   -> (createServer, PORT || 8080)
- * Fails loudly if the generator output no longer matches.
- */
-function patchIndex(src) {
-  const serverDecl =
-    /\/\*\*\s*\n\s*\* MCP Server instance\s*\n\s*\*\/\s*\nconst server = new Server\(([\s\S]*?)\n\);\n/;
-  const handlers =
-    /server\.setRequestHandler\(ListToolsRequestSchema,[\s\S]*?\n\}\);\n\s*server\.setRequestHandler\(CallToolRequestSchema,[\s\S]*?\n\}\);\n/;
-  const setupCall = /setupStreamableHttpServer\(server,[^;\n]*\);/;
-
-  const declMatch = src.match(serverDecl);
-  const handlersMatch = src.match(handlers);
-  if (!declMatch || !handlersMatch || !setupCall.test(src)) {
-    throw new Error(
-      `Unexpected ${GENERATOR} output in src/index.ts — cannot apply server factory patch`,
-    );
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > maxBytes) throw new SetupError("OpenAPI document exceeds 16 MiB.");
+    chunks.push(chunk);
   }
-
-  const indent = (code) => code.replace(/^(?=.)/gm, "  ");
-  const factory = `/**
- * Build a FRESH MCP Server per request.
- *
- * In stateless Streamable HTTP mode the SDK allows a Server to be connected to
- * exactly ONE transport; reusing a module-level instance throws "Already
- * connected to a transport" on the second request. The HTTP handler in
- * streamable-http.ts calls this factory for every request.
- */
-export function createServer(): Server {
-  const server = new Server(${declMatch[1]}
-  );
-
-${indent(handlersMatch[0].trimEnd())}
-
-  return server;
-}
-`;
-
-  return src
-    .replace(serverDecl, "")
-    .replace(handlers, () => factory)
-    .replace(
-      setupCall,
-      'setupStreamableHttpServer(createServer, parseInt(process.env.PORT || "8080"));',
-    );
+  return Buffer.concat(chunks).toString("utf8");
 }
 
-/**
- * Stateless Streamable HTTP transport (SDK 1.32.1 docs/server.md,
- * src/examples/server/simpleStatelessStreamableHttp.ts).
- */
-function transportSource() {
-  return `/**
- * Stateless Streamable HTTP transport (generated by MCPize post-init).
- *
- * Every POST /mcp gets a fresh Server + StreamableHTTPServerTransport, so
- * requests are independent and any Cloud Run instance can serve any request.
- * See @modelcontextprotocol/sdk docs/server.md ("Stateless vs stateful").
- */
-import express, { Request, Response } from "express";
-import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-
-function methodNotAllowed(_req: Request, res: Response) {
-  res.status(405).set("Allow", "POST").json({
-    jsonrpc: "2.0",
-    error: { code: -32000, message: "Method not allowed." },
-    id: null,
-  });
-}
-
-export async function setupStreamableHttpServer(
-  createServer: () => Server,
-  port = 8080,
-) {
-  const app = express();
-  app.use(express.json());
-
-  // Health check endpoint (Docker HEALTHCHECK, Cloud Run probes)
-  app.get("/health", (_req: Request, res: Response) => {
-    res.status(200).json({ status: "healthy" });
-  });
-
-  app.post("/mcp", async (req: Request, res: Response) => {
-    const server = createServer();
-    try {
-      const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: undefined,
-        enableJsonResponse: true,
-      });
-      res.on("close", () => {
-        transport.close();
-        server.close();
-      });
-      await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
-    } catch (error) {
-      console.error("Error handling MCP request:", error);
-      if (!res.headersSent) {
-        res.status(500).json({
-          jsonrpc: "2.0",
-          error: { code: -32603, message: "Internal server error" },
-          id: null,
-        });
+export function validate(spec) {
+  if (!String(spec?.openapi).startsWith("3.") || !spec.info || !Object.keys(spec.paths ?? {}).length) {
+    throw new SetupError("Provide an OpenAPI 3 document with info and nonempty paths.");
+  }
+  // The download URL itself can be signed. Only its origin belongs in generated code.
+  if (!spec.servers?.length && fromUrl) spec.servers = [{ url: "/" }];
+  if (!spec.servers?.length) throw new SetupError("Set servers[0].url in the OpenAPI document.");
+  for (const server of spec.servers) {
+    if (fromUrl && server.url.startsWith("/") && !server.url.startsWith("//")) {
+      server.url = new URL(server.url, new URL(fromUrl).origin).href;
+    }
+    checkUrl(server.url);
+  }
+  // The generator resolves references. Require a single bundled document.
+  const scan = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (typeof node.$ref === "string" && !node.$ref.startsWith("#")) {
+      throw new SetupError("Bundle external OpenAPI references before generating the server.");
+    }
+    if (Array.isArray(node.servers)) {
+      for (const server of node.servers) {
+        if (typeof server?.url === "string") checkUrl(new URL(server.url, spec.servers[0].url).href);
       }
     }
-  });
-
-  // Stateless server: no SSE stream (GET) and no sessions to end (DELETE)
-  app.get("/mcp", methodNotAllowed);
-  app.delete("/mcp", methodNotAllowed);
-
-  // JSON error handler (Express defaults to HTML errors, e.g. on bad JSON)
-  app.use((err: { status?: number; type?: string }, _req: Request, res: Response, _next: express.NextFunction) => {
-    const parseError = err.type === "entity.parse.failed";
-    res.status(err.status ?? 500).json({
-      jsonrpc: "2.0",
-      error: parseError
-        ? { code: -32700, message: "Parse error" }
-        : { code: -32603, message: "Internal server error" },
-      id: null,
-    });
-  });
-
-  return app.listen(port, (error?: Error) => {
-    if (error) {
-      console.error("Failed to start server:", error);
-      process.exit(1);
-    }
-    console.error(\`MCP Streamable HTTP server running at http://localhost:\${port}\`);
-    console.error(\`- MCP endpoint: http://localhost:\${port}/mcp\`);
-    console.error(\`- Health check: http://localhost:\${port}/health\`);
-  });
-}
-`;
+    Object.values(node).forEach(scan);
+  };
+  scan(spec);
 }
 
-/**
- * Recursively copy directory
- */
-function copyDir(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-
-    if (entry.isDirectory()) {
-      copyDir(srcPath, destPath);
-    } else {
-      fs.copyFileSync(srcPath, destPath);
-    }
+function generate(temp, content) {
+  for (const name of ["package.json", "package-lock.json"]) {
+    fs.copyFileSync(path.join(scripts, "generator", name), path.join(temp, name));
   }
+  const env = { ...process.env };
+  delete env.MCPIZE_INIT_FROM_URL;
+  delete env.MCPIZE_INIT_FROM_FILE;
+  const options = { cwd: temp, env, stdio: "pipe", timeout: 120_000 };
+  // Only constant npm arguments go through cmd.exe on Windows. The source path
+  // and URL are never passed to a shell, npm, or the generator.
+  execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+    ...options,
+    shell: process.platform === "win32",
+  });
+  const require = createRequire(path.join(temp, "package.json"));
+  const spec = require("yaml").parse(content, { maxAliasCount: 100, stringKeys: true });
+  validate(spec);
+  fs.writeFileSync(path.join(temp, "spec.json"), JSON.stringify(spec));
+  execFileSync(process.execPath, [
+    "node_modules/openapi-mcp-generator/bin/openapi-mcp-generator.js",
+    "--input", "spec.json", "--output", "generated", "--transport=streamable-http",
+  ], options);
+
+  const src = path.join(temp, "generated", "src");
+  const index = path.join(src, "index.ts");
+  const generated = fs.readFileSync(index, "utf8");
+  const startup = "setupStreamableHttpServer(createServer, Number(process.env.PORT) || 3000)";
+  if (!generated.includes("export function createServer(") || !generated.includes(startup)) {
+    throw new SetupError("Unexpected generator output. Verify the pinned generator version.");
+  }
+  // The generator logs upstream URLs and error bodies. Omit those statements
+  // and use the same local-only defaults and HTTP adapter as other MCPize examples.
+  const patched = generated
+    .replace(startup, "setupStreamableHttpServer(createServer)")
+    .replace(/^[ \t]*console\.(?:error|warn|log)\(.*\);[ \t]*\r?\n/gm, "");
+  fs.writeFileSync(index, patched);
+  fs.copyFileSync(path.join(scripts, "streamable-http.ts"), path.join(src, "streamable-http.ts"));
+  if (fs.existsSync(target)) throw new SetupError("The target src already exists.");
+  fs.renameSync(src, target);
+}
+
+async function main() {
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 19)) {
+    throw new SetupError("The OpenAPI generator requires Node.js 22.19 or later.");
+  }
+  if (Boolean(fromUrl) === Boolean(fromFile)) {
+    throw new SetupError("Provide exactly one of --from-file or --from-url.");
+  }
+  if (fs.existsSync(target)) {
+    throw new SetupError("Existing src directory. Generate in a new directory and review the diff.");
+  }
+  const content = await readSpec();
+  const temp = fs.mkdtempSync(path.join(root, ".generated-"));
+  try {
+    generate(temp, content);
+    console.log("Generated OpenAPI tools and Streamable HTTP server in src/.");
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error instanceof SetupError ? error.message :
+      "OpenAPI generation failed. Check npm registry access and the JSON or YAML specification.");
+    process.exitCode = 1;
+  });
 }

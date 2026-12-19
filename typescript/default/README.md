@@ -1,61 +1,42 @@
 # my-mcp-server
 
-[![MCPize](https://mcpize.com/badge/@mcpize/mcpize?type=hosted)](https://mcpize.com)
+A TypeScript MCP server with two tools, input validation and HTTP tests, ready for [MCPize hosting](https://mcpize.com/hosting).
 
-MCP server created with [MCPize](https://mcpize.com).
+## Run locally
 
-## Quick Start
-
-```bash
-npm install
-npm run dev     # Start with hot reload
-```
-
-Server runs at `http://localhost:8080/mcp`
-
-## Development
+Use Node.js 22.12 or later. Run these commands in the directory containing `mcpize.yaml`.
 
 ```bash
-npm run dev     # Development mode with hot reload
-npm run build   # Compile TypeScript
-npm test        # Run tests
-npm start       # Run compiled server
+npm ci
+npm test
+npm run build
+npm start
 ```
 
-## Project Structure
+Connect a Streamable HTTP client to `http://127.0.0.1:8080/mcp`. In another terminal, run `npm run test:smoke` from the same directory. It checks `/health`, compares the tools discovered by a legacy client and a modern one, and verifies that the server reports the name in `package.json`. It never invokes a tool.
 
-```
-├── src/
-│   ├── index.ts        # MCP server entry point
-│   └── tools.ts        # Pure tool functions (testable)
-├── tests/
-│   └── tools.test.ts   # Tool unit tests
-├── package.json        # Dependencies and scripts
-├── tsconfig.json       # TypeScript configuration
-├── mcpize.yaml         # MCPize deployment manifest
-├── Dockerfile          # Container build
-└── .env.example        # Environment variables template
-```
+Use `npm run dev` for hot reload. The process binds to loopback by default. Change `PORT` in both terminals to use another port. The production container listens on all interfaces behind MCPize.
 
 ## Tools
 
-- **hello** — Returns a greeting message
-- **echo** — Echoes back the input with a timestamp
+| Tool | Example arguments | Result |
+| --- | --- | --- |
+| `hello` | `{"name":"Ada"}` | A greeting in `message` |
+| `echo` | `{"text":"ping"}` | The same text in `echo` and a UTC `timestamp` |
 
-## Testing
+## Add a tool
 
-```bash
-npm test                                  # Run unit tests
-npx @modelcontextprotocol/inspector          # Interactive MCP testing
-```
+Implement the operation in `src/tools.ts` and register it in `createMcpServer` in `src/server.ts`. Use a Zod object for each schema and return both readable text and structured data. Keep API keys in the hosting dashboard. The server never needs to print caller IDs, credentials, arguments or responses.
 
-Connect to `http://localhost:8080/mcp` to test tools interactively.
+[TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/) handles modern `server/discover` and legacy `initialize`. The two paths share one tool definition. The template retains JSON responses for older clients. `npm test` exercises both paths over loopback HTTP using revisions from `2024-11-05` through `2026-07-28`.
 
-## Deployment
+## Deploy
 
-```bash
-mcpize deploy
-```
+Before running `mcpize deploy`, confirm the project directory and target server. The CLI can associate a Git remote with an existing deployment. Use a fresh directory outside other repositories for a new example. A marketplace listing is a separate choice.
+
+## MCP Events
+
+For event delivery, use [TypeScript polling](https://github.com/mcpize/templates/tree/main/typescript/events) or the [ChatGPT webhook clock](https://github.com/mcpize/templates/tree/main/node/chatgpt-webhook-clock). Compatible servers on Starter, Pro and Team hosting automatically have access to [MCP Events](https://mcpize.com/docs/mcp-events). Use authenticated clients and check the account limits before subscribing.
 
 ## License
 

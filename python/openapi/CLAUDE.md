@@ -107,32 +107,27 @@ def custom_tool(param: str) -> str:
 
 ## Updating the OpenAPI Spec
 
-**Option 1: Runtime update (if OPENAPI_URL is set)**
-- Just restart the server
+Generate in a fresh directory, review the new document and merge the changes. Check for credentials and unintended write operations before publication. For a runtime update, use a trusted JSON source in OPENAPI_URL and restart the server.
 
-**Option 2: Manual update**
 ```bash
-curl -o openapi.json https://api.example.com/openapi.json
-```
-
-**Option 3: Re-initialize**
-```bash
-mcpize init . --template python/openapi --from-url https://api.example.com/openapi.json
+mcpize init fresh-api --template python/openapi --from-file ./openapi.yaml
 ```
 
 ## Deployment
 
+Verify the selected project, Git association, operations and authorization first.
+
 ```bash
-mcpize deploy --yes
+mcpize deploy
 ```
 
 ## Best Practices
 
-1. **Keep local spec**: Always have `openapi.json` as fallback
-2. **API_BASE_URL**: Set explicitly if API URL differs from spec
-3. **Timeouts**: Spec fetch uses 10s; API calls use the client's 30s timeout (httpx2 default is 5s)
-4. **Logging**: Check logs for spec loading issues
-5. **Testing**: Test with actual API before deploying
+- Keep a reviewed local specification as fallback.
+- Set API_BASE_URL explicitly if the upstream differs from the specification.
+- Use the default 10-second specification timeout and 30-second tool request timeout unless measurements require a change.
+- Keep URLs, request bodies, tokens, user identifiers and responses out of logs.
+- Test against a mock API before making authorized live calls.
 
 ## Troubleshooting
 

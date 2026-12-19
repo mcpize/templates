@@ -1,5 +1,5 @@
 {
   "name": "billing-events",
-  "description": "TypeScript MCP server with event billing",
+  "description": "TypeScript usage billing with an isolated charge per tool call",
   "postInit": "node scripts/post-init.js"
 }

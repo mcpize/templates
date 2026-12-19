@@ -1,7 +1,7 @@
 # MCP Server Development Rules
 
 ## Project Context
-Python MCP server for MCPize using FastMCP 4 (fastmcp>=4.1,<5) with src-layout.
+Python MCP server for MCPize using FastMCP 4 (fastmcp>=4.2.10,<5) with src-layout.
 
 ## Structure
 - src/my_mcp_server/tools.py: Pure tool functions (testable)
@@ -15,7 +15,7 @@ Python MCP server for MCPize using FastMCP 4 (fastmcp>=4.1,<5) with src-layout.
 - Google-style docstrings (Args/Returns)
 - Tools return dict[str, str] (all values as strings for JSON)
 - Use async def for I/O (httpx, databases, files)
-- Logging: logger.info("message %s", value) — lazy evaluation
+- Keep URLs, tool arguments, user identifiers, secrets and responses out of logs.
 
 ## Tool Pattern
 Define pure function in tools.py:

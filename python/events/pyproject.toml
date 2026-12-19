@@ -1,0 +1,9 @@
+[project]
+name = "mcp-events-clock"
+version = "1.0.0"
+description = "MCP Events polling with a resumable clock"
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp==4.2.10",
+    "fastmcp-events==4.2.10",
+]

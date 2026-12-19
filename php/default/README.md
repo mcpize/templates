@@ -1,4 +1,6 @@
-# MCP Server (PHP)
+# Archived PHP template
+
+PHP template support ended on December 19, 2026. This directory is frozen for projects created by older CLI versions. It receives no maintenance or dependency updates. Choose an [active template](../../README.md) for a new project. Existing deployments do not require a change.
 
 [![MCPize](https://mcpize.com/badge/@mcpize/mcpize?type=hosted)](https://mcpize.com)
 

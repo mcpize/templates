@@ -1,160 +1,151 @@
 #!/usr/bin/env python3
-"""Post-init script for Python OpenAPI template.
+"""Bundle one trusted OpenAPI document during mcpize init.
 
-Environment variables (from mcpize init options):
-- MCPIZE_INIT_FROM_URL: OpenAPI spec URL
-- MCPIZE_INIT_FROM_FILE: Local OpenAPI spec file path
-- MCPIZE_INIT_API_BASE_URL: Override API base URL
-- MCPIZE_PROJECT_DIR: Target project directory
-- MCPIZE_PROJECT_NAME: Project name
+The template's postInit command supplies PyYAML through uv before project install.
 """
 
 import json
 import os
-import shutil
-import subprocess
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
+import yaml
+
 TEMPLATE_NAME = "my-openapi-mcp"
+MAX_BYTES = 16 * 1024 * 1024
+PLACEHOLDER = {
+    "openapi": "3.0.0",
+    "info": {
+        "title": "Placeholder API",
+        "description": (
+            "This file will be replaced during mcpize init with your actual OpenAPI spec"
+        ),
+        "version": "1.0.0",
+    },
+    "servers": [{"url": "https://api.example.com"}],
+    "paths": {},
+}
 
-project_dir = Path(os.environ.get("MCPIZE_PROJECT_DIR", "."))
-project_name = os.environ.get("MCPIZE_PROJECT_NAME", TEMPLATE_NAME)
-from_url = os.environ.get("MCPIZE_INIT_FROM_URL", "")
-from_file = os.environ.get("MCPIZE_INIT_FROM_FILE", "")
-api_base_url = os.environ.get("MCPIZE_INIT_API_BASE_URL", "")
 
-spec_path = project_dir / "openapi.json"
-env_path = project_dir / ".env.example"
+def http_url(value: str, *, download: bool = False) -> str:
+    """Only the download URL may contain a query. Never write it into the project."""
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.fragment
+        or (parsed.query and not download)
+        or any(c.isspace() for c in value)
+    ):
+        raise ValueError
+    return value
 
 
-def load_yaml(content: str) -> dict:
-    """Simple YAML loader for OpenAPI specs (handles basic cases)."""
+def load_document(source: str, filename: str) -> dict:
+    if source:
+        with urlopen(http_url(source, download=True), timeout=30) as response:
+            data = response.read(MAX_BYTES + 1)
+    else:
+        with Path(filename).open("rb") as file:
+            data = file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise SystemExit("OpenAPI document exceeds 16 MiB.")
+    # Parse JSON first to preserve keys and strings when a URL has no extension.
     try:
-        import yaml
+        spec = json.loads(data)
+    except json.JSONDecodeError:
+        spec = yaml.safe_load(data)
 
-        return yaml.safe_load(content)
-    except ImportError:
-        print("Warning: PyYAML not installed, trying JSON parse")
-        return json.loads(content)
-
-
-def relock() -> None:
-    """Refresh uv.lock after the rename so `uv sync --frozen` keeps working."""
-    hint = f"run `uv lock` in {project_dir} before `uv sync --frozen` or `mcpize deploy`"
-    uv = shutil.which("uv")
-    if uv is None:
-        print(f"  Warning: uv not found, uv.lock still has the old name; install uv and {hint}")
-        return
-    result = subprocess.run(
-        [uv, "lock", "--quiet"], cwd=project_dir, capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        print(f"  Warning: `uv lock` failed: {result.stderr.strip()}")
-        print(f"  To fix: {hint}")
-        return
-    print("  Updated uv.lock")
+    if (
+        not isinstance(spec, dict)
+        or not str(spec.get("openapi", "")).startswith("3.")
+        or not isinstance(spec.get("info"), dict)
+        or not isinstance(spec.get("paths"), dict)
+        or not spec["paths"]
+    ):
+        raise SystemExit("Provide an OpenAPI 3 document with info and nonempty paths.")
+    return spec
 
 
-def rename_project():
-    """Rename project from template defaults if project name differs."""
-    if project_name == TEMPLATE_NAME:
-        return
-    # pyproject.toml: name, repository URL, script; __init__.py: version lookup
-    for rel_path in ["pyproject.toml", "src/server/__init__.py"]:
-        file_path = project_dir / rel_path
-        if file_path.exists():
-            file_path.write_text(file_path.read_text().replace(TEMPLATE_NAME, project_name))
-    print(f"Updated project name to {project_name}")
-    relock()
-
-
-def main():
-    # Always rename project, even without spec options
-    rename_project()
-
-    if not from_url and not from_file:
-        print("No OpenAPI spec provided. Skipping download.")
-        print("You can:")
-        print("  1. Set OPENAPI_URL env var before running")
-        print("  2. Replace openapi.json manually")
-        print("  3. Re-run: mcpize init . --template python/openapi --from-url <url>")
+def configure_servers(spec: dict, source: str, override: str) -> None:
+    servers = spec.get("servers") or []
+    if override:
+        spec["servers"] = [{"url": http_url(override)}]
         return
 
-    spec = None
+    if source and not servers:
+        servers = [{"url": "/"}]
+        spec["servers"] = servers
+    if not servers:
+        raise SystemExit("Provide --api-base-url for a local spec without an HTTP server.")
+    for server in servers:
+        url = server["url"]
+        if source and url.startswith("/") and not url.startswith("//"):
+            url = urljoin(source, url)
+        server["url"] = http_url(url)
 
-    # Load from URL
-    if from_url:
-        print(f"Downloading OpenAPI spec from {from_url}")
-        try:
-            with urlopen(from_url, timeout=30) as resp:
-                content = resp.read().decode("utf-8")
-                if from_url.endswith((".yaml", ".yml")):
-                    spec = load_yaml(content)
-                else:
-                    spec = json.loads(content)
-            print(f"Downloaded: {spec.get('info', {}).get('title', 'Unknown API')}")
-        except Exception as e:
-            print(f"Error downloading spec: {e}")
-            sys.exit(1)
 
-    # Load from file
-    elif from_file:
-        file_path = Path(from_file)
-        if not file_path.is_absolute():
-            file_path = project_dir / file_path
+def check_nested_servers(node: object, base_url: str) -> None:
+    """Path and operation servers remain in the document even with a base override."""
+    if isinstance(node, dict):
+        if isinstance(node.get("servers"), list):
+            for server in node["servers"]:
+                if isinstance(server, dict) and "url" in server:
+                    http_url(urljoin(base_url, server["url"]))
+        for value in node.values():
+            check_nested_servers(value, base_url)
+    elif isinstance(node, list):
+        for value in node:
+            check_nested_servers(value, base_url)
 
-        print(f"Loading OpenAPI spec from {file_path}")
-        try:
-            content = file_path.read_text()
-            if from_file.endswith((".yaml", ".yml")):
-                spec = load_yaml(content)
-            else:
-                spec = json.loads(content)
-            print(f"Loaded: {spec.get('info', {}).get('title', 'Unknown API')}")
-        except Exception as e:
-            print(f"Error loading spec: {e}")
-            sys.exit(1)
 
-    # Save spec as JSON
-    spec_path.write_text(json.dumps(spec, indent=2))
-    print(f"Saved OpenAPI spec to {spec_path}")
+def rename_project(root: Path, name: str) -> None:
+    if name == TEMPLATE_NAME:
+        return
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
+        raise SystemExit("Use letters, numbers and hyphens for the project name.")
+    if f'name = "{name}"' in (root / "uv.lock").read_text().splitlines():
+        raise SystemExit("Choose a project name distinct from its dependencies.")
+    # Only the editable project's name changes. Keep the resolved dependencies.
+    for rel in ("pyproject.toml", "src/server/__init__.py", "uv.lock"):
+        path = root / rel
+        path.write_text(path.read_text().replace(TEMPLATE_NAME, name))
 
-    # Extract API base URL from spec if not provided
-    extracted_base_url = api_base_url
-    if not extracted_base_url:
-        servers = spec.get("servers", [])
-        if servers:
-            server_url = servers[0].get("url", "")
-            # Handle relative URLs - derive base from spec URL
-            if server_url.startswith("/") and from_url:
-                from urllib.parse import urlparse
 
-                parsed = urlparse(from_url)
-                extracted_base_url = f"{parsed.scheme}://{parsed.netloc}{server_url}"
-            else:
-                extracted_base_url = server_url
+def main() -> None:
+    root = Path(os.environ.get("MCPIZE_PROJECT_DIR", "."))
+    if not root.is_absolute():
+        # CLI 1.3.0 already changed cwd to the relative --dir.
+        root = Path.cwd()
+    source = os.environ.get("MCPIZE_INIT_FROM_URL", "")
+    filename = os.environ.get("MCPIZE_INIT_FROM_FILE", "")
+    if bool(source) == bool(filename):
+        raise SystemExit("Provide exactly one of --from-file or --from-url.")
 
-    # Update .env.example
-    env_content = f"""# OpenAPI Configuration
-OPENAPI_URL={from_url}
-API_BASE_URL={extracted_base_url}
-
-# Server Configuration
-PORT=8080
-LOG_LEVEL=INFO
-
-# Set to "production" to disable dev logging middleware
-ENV=development
-"""
-    env_path.write_text(env_content)
-    print("Updated .env.example with configuration")
-
-    print("\nOpenAPI MCP server initialized successfully!")
-    print(f"API: {spec.get('info', {}).get('title', 'Unknown')}")
-    print(f"Base URL: {extracted_base_url}")
+    dest = root / "openapi.json"
+    if dest.is_symlink() or (dest.exists() and json.loads(dest.read_bytes()) != PLACEHOLDER):
+        raise SystemExit("An OpenAPI document already exists. Generate in a new directory.")
+    spec = load_document(source, filename)
+    configure_servers(spec, source, os.environ.get("MCPIZE_INIT_API_BASE_URL", ""))
+    check_nested_servers(spec, spec["servers"][0]["url"])
+    encoded = json.dumps(spec, indent=2, allow_nan=False, default=str) + "\n"
+    name = os.environ.get("MCPIZE_PROJECT_NAME", TEMPLATE_NAME)
+    rename_project(root, re.sub(r"[-_.]+", "-", name.lower()))
+    dest.write_text(encoded, encoding="utf-8")
+    print("Bundled the OpenAPI specification in openapi.json. Review it before publishing.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        # Remote exceptions and YAML diagnostics can contain URLs and document text.
+        sys.exit(
+            "Cannot load OpenAPI. Check the JSON or YAML file, use HTTP(S) URLs and "
+            "keep credentials and query strings out of server URLs. "
+            "Use --api-base-url to supply an absolute upstream URL."
+        )

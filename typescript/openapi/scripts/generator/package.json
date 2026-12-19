@@ -1,0 +1,9 @@
+{
+  "name": "mcpize-openapi-codegen",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "openapi-mcp-generator": "5.0.1",
+    "yaml": "2.9.1"
+  }
+}
